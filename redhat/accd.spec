@@ -11,6 +11,7 @@ BuildRequires:  gcc
 BuildRequires:  make
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  libbsd-devel
+BuildRequires:  libseccomp-devel
 
 %description
 An independent reimplementation of the Assetto Corsa Competizione

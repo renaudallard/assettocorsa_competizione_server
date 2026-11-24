@@ -351,7 +351,7 @@ At runtime `accd` drops privileges via `seccomp-BPF` (allowlist of
 inet")`) and a `Landlock` ruleset scoped to `cfg/` and `results/`
 (mirroring `unveil`).  Both features degrade gracefully if missing
 at build or runtime; pre-5.13 kernels skip Landlock with a
-`log_warn`, sanitizer builds skip seccomp.
+`log_warn`, sanitizer builds and 32-bit builds skip seccomp.
 
 ### OpenBSD
 

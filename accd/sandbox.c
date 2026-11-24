@@ -290,8 +290,15 @@ sandbox_apply(const char *cfg_dir, const char *results_dir)
 #  endif
 #endif
 
+	/*
+	 * The allowlist names the 64-bit syscalls.  A 32-bit libc calls
+	 * fcntl64, mmap2, _llseek and the time64 variants instead, which
+	 * the filter would kill, so leave seccomp off there.
+	 */
 #if defined(ACCD_UNDER_SANITIZER)
 	log_warn("sandbox: seccomp disabled under sanitizer build");
+#elif defined(ACCD_HAVE_SECCOMP) && UINTPTR_MAX <= 0xffffffffu
+	log_warn("sandbox: seccomp allowlist is 64-bit only, disabled");
 #elif defined(ACCD_HAVE_SECCOMP)
 	seccomp_ok = (apply_seccomp() == 0);
 #else
