@@ -77,7 +77,7 @@ chat_log_text(const char *text)
 }
 
 int
-chat_parse_int(const char *s, int *out)
+chat_parse_int_end(const char *s, int *out, const char **endp)
 {
 	char *end;
 	long v;
@@ -90,7 +90,15 @@ chat_parse_int(const char *s, int *out)
 	if (end == s || v < 0 || v > 1000)
 		return -1;
 	*out = (int)v;
+	if (endp != NULL)
+		*endp = end;
 	return 0;
+}
+
+int
+chat_parse_int(const char *s, int *out)
+{
+	return chat_parse_int_end(s, out, NULL);
 }
 
 /*
@@ -268,14 +276,9 @@ chat_do_bop(struct Server *s, const char *args, int is_ballast,
 	struct ByteBuf out;
 	char chat[128];
 
-	if (chat_parse_int(args, &car_num) < 0)
+	/* The value argument starts where the car number ends. */
+	if (chat_parse_int_end(args, &car_num, &args) < 0)
 		return;
-	/* Skip leading spaces, then skip the first number (car_num),
-	 * then skip spaces again to reach the value argument. */
-	while (*args == ' ')
-		args++;
-	while (*args >= '0' && *args <= '9')
-		args++;
 	while (*args == ' ')
 		args++;
 	if (*args == '\0')

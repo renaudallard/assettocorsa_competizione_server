@@ -66,6 +66,8 @@ int	chat_process(struct Server *s, struct Conn *c, const char *text);
 /* Utilities shared with console.c. */
 int	chat_prefix(const char *s, const char *p);
 int	chat_parse_int(const char *s, int *out);
+/* chat_parse_int, also storing where the number ends in *endp. */
+int	chat_parse_int_end(const char *s, int *out, const char **endp);
 int	chat_car_by_racenum(struct Server *s, int num);
 
 /*
