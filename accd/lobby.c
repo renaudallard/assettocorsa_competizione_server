@@ -1190,18 +1190,26 @@ lobby_apply_cp_event(struct LobbyClient *l, struct Server *s,
 		}
 		(void)scat;
 		(void)srules;
-		parsed[i].session_type = (uint8_t)stype;
-		parsed[i].duration_min = (uint16_t)sdur;
 		/*
-		 * hour / day / multiplier are not carried in the CP session
-		 * wire; inherit the current session 0 (or sane defaults).
+		 * Only type and duration are carried in the CP session
+		 * wire; every other field inherits the current session 0
+		 * (or sane defaults).
 		 */
-		parsed[i].hour_of_day = s->session_count > 0 ?
-		    s->sessions[0].hour_of_day : 12;
-		parsed[i].day_of_weekend = s->session_count > 0 ?
-		    s->sessions[0].day_of_weekend : 1;
-		parsed[i].time_multiplier = s->session_count > 0 ?
-		    s->sessions[0].time_multiplier : 1;
+		if (s->session_count > 0)
+			parsed[i] = s->sessions[0];
+		else {
+			memset(&parsed[i], 0, sizeof(parsed[i]));
+			parsed[i].hour_of_day = 12;
+			parsed[i].day_of_weekend = 1;
+			parsed[i].time_multiplier = 1;
+		}
+		parsed[i].session_type = (uint8_t)stype;
+		/* Same 1..1440 clamp as event.json (exe FUN_14011a9d0). */
+		if (sdur < 1)
+			sdur = 1;
+		if (sdur > 1440)
+			sdur = 1440;
+		parsed[i].duration_min = (uint16_t)sdur;
 	}
 	/* EventRules block (fixed 20 B) + entry-list header. */
 	if (lobby_skip(len, &p, 20) < 0) {
