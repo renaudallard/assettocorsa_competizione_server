@@ -1667,10 +1667,15 @@ lobby_tick(struct LobbyClient *l, struct Server *s)
 
 	switch (l->state) {
 	case LOBBY_DISCONNECTED:
+		/*
+		 * A connect() that fails right away (no route, socket()
+		 * failure) counts as a failed attempt, so it backs off
+		 * like any other instead of retrying on every tick.
+		 */
 		if (lobby_open_socket(l) == 0)
 			lobby_set_state(l, LOBBY_CONNECTING);
 		else
-			lobby_set_state(l, LOBBY_BACKOFF);
+			lobby_disconnect(l, "connect failed");
 		break;
 	case LOBBY_BACKOFF:
 		if (now - l->state_entered_ms >= l->backoff_ms)
