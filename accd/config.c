@@ -50,6 +50,7 @@
 #include "entrylist.h"
 #include "json.h"
 #include "log.h"
+#include "prim.h"
 #include "state.h"
 #include "weather.h"
 
@@ -164,15 +165,6 @@ decode_cfg_bytes(const char *in, size_t inlen)
 	*outp = '\0';
 	iconv_close(cd);
 	return out;
-}
-
-static void
-copy_str(char *dst, size_t dstsz, const char *src)
-{
-	if (src == NULL || dstsz == 0)
-		return;
-	strncpy(dst, src, dstsz - 1);
-	dst[dstsz - 1] = '\0';
 }
 
 static char *
@@ -295,16 +287,16 @@ config_load(struct Server *s, const char *cfg_dir)
 
 	settings = load_json(cfg_dir, "settings.json");
 	if (settings != NULL) {
-		copy_str(s->server_name, sizeof(s->server_name),
+		utf8_copy(s->server_name, sizeof(s->server_name),
 		    json_obj_get_str(settings, "serverName"));
-		copy_str(s->password, sizeof(s->password),
+		utf8_copy(s->password, sizeof(s->password),
 		    json_obj_get_str(settings, "password"));
-		copy_str(s->admin_password, sizeof(s->admin_password),
+		utf8_copy(s->admin_password, sizeof(s->admin_password),
 		    json_obj_get_str(settings, "adminPassword"));
-		copy_str(s->spectator_password,
+		utf8_copy(s->spectator_password,
 		    sizeof(s->spectator_password),
 		    json_obj_get_str(settings, "spectatorPassword"));
-		copy_str(s->car_group, sizeof(s->car_group),
+		utf8_copy(s->car_group, sizeof(s->car_group),
 		    json_obj_get_str(settings, "carGroup"));
 		if (s->car_group[0] == '\0')
 			snprintf(s->car_group, sizeof(s->car_group),
@@ -552,7 +544,7 @@ config_load(struct Server *s, const char *cfg_dir)
 		const struct json_node *sessions;
 		size_t i, n;
 
-		copy_str(s->track, sizeof(s->track),
+		utf8_copy(s->track, sizeof(s->track),
 		    json_obj_get_str(event, "track"));
 		/* Strip year suffix (e.g. "_2019") to match the
 		 * internal track ID the game client expects. */
@@ -733,7 +725,7 @@ config_load(struct Server *s, const char *cfg_dir)
 		}
 		s->event_version = (uint32_t)json_obj_get_int(event,
 		    "configVersion", 0);
-		copy_str(s->meta_data, sizeof(s->meta_data),
+		utf8_copy(s->meta_data, sizeof(s->meta_data),
 		    json_obj_get_str(event, "metaData"));
 		s->formation_trigger_start = (float)json_obj_get_num(event,
 		    "formationTriggerNormalizedRangeStart",

@@ -133,4 +133,12 @@ int	wr_str_b(struct ByteBuf *bb, const char *s);
  */
 int	wr_str_raw(struct ByteBuf *bb, const char *s);
 
+/*
+ * Copy the NUL-terminated UTF-8 string src into dst (dstsz bytes,
+ * always NUL-terminated when dstsz > 0).  When src does not fit it is
+ * cut before the character that would not fit whole, so dst stays
+ * valid UTF-8.  A NULL src leaves dst untouched.
+ */
+void	utf8_copy(char *dst, size_t dstsz, const char *src);
+
 #endif /* ACCD_PRIM_H */

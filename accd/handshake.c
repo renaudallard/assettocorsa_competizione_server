@@ -3139,20 +3139,16 @@ post_slot_assignment:
 		/* Populate the car slot with parsed data. */
 		car = &s->cars[c->car_id];
 		if (first != NULL)
-			snprintf(car->drivers[matched_dj].first_name,
-			    sizeof(car->drivers[matched_dj].first_name), "%s",
-			    first);
-		snprintf(car->drivers[matched_dj].second_name,
-		    sizeof(car->drivers[matched_dj].second_name), "%s",
-		    second_buf);
+			utf8_copy(car->drivers[matched_dj].first_name,
+			    sizeof(car->drivers[matched_dj].first_name), first);
+		utf8_copy(car->drivers[matched_dj].second_name,
+		    sizeof(car->drivers[matched_dj].second_name), second_buf);
 		if (last != NULL)
-			snprintf(car->drivers[matched_dj].last_name,
-			    sizeof(car->drivers[matched_dj].last_name), "%s",
-			    last);
+			utf8_copy(car->drivers[matched_dj].last_name,
+			    sizeof(car->drivers[matched_dj].last_name), last);
 		if (sname != NULL)
-			snprintf(car->drivers[matched_dj].short_name,
-			    sizeof(car->drivers[matched_dj].short_name), "%s",
-			    sname);
+			utf8_copy(car->drivers[matched_dj].short_name,
+			    sizeof(car->drivers[matched_dj].short_name), sname);
 		car->drivers[matched_dj].driver_category = cat;
 		car->drivers[matched_dj].nationality = nat;
 		snprintf(car->drivers[matched_dj].steam_id,
@@ -3211,8 +3207,8 @@ post_slot_assignment:
 			default: car->cup_category = 4; break;
 			}
 			if (team != NULL)
-				snprintf(car->team_name,
-				    sizeof(car->team_name), "%s", team);
+				utf8_copy(car->team_name,
+				    sizeof(car->team_name), team);
 		}
 		/*
 		 * The car is the one the client drives, on a fresh join

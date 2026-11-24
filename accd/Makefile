@@ -145,13 +145,13 @@ chat.o: chat.c bans.h state.h io.h lobby.h msg.h bcast.h chat.h \
  entrylist.h handlers.h handshake.h log.h penalty.h prim.h session.h \
  weather.h
 config.o: config.c config.h state.h io.h lobby.h msg.h entrylist.h json.h \
- log.h weather.h
+ log.h prim.h weather.h
 console.o: console.c chat.h state.h io.h lobby.h msg.h console.h log.h \
  penalty.h session.h
 dispatch.o: dispatch.c bcast.h state.h io.h lobby.h msg.h dispatch.h \
  handlers.h handshake.h log.h prim.h smpr.h tick.h
 entrylist.o: entrylist.c entrylist.h state.h io.h lobby.h msg.h json.h \
- log.h
+ log.h prim.h
 handlers.o: handlers.c bcast.h state.h io.h lobby.h msg.h chat.h \
  handlers.h handshake.h log.h penalty.h prim.h ratings.h results.h \
  session.h tick.h

@@ -48,6 +48,7 @@
 #include "io.h"
 #include "json.h"
 #include "log.h"
+#include "prim.h"
 #include "state.h"
 
 #define EL_MAX_SIZE	(1u << 20)
@@ -134,14 +135,6 @@ decode_cfg_bytes(const char *in, size_t inlen)
 	*outp = '\0';
 	iconv_close(cd);
 	return out;
-}
-
-static void
-copy_str(char *dst, size_t dstsz, const char *src)
-{
-	if (src == NULL || dstsz == 0)
-		return;
-	snprintf(dst, dstsz, "%s", src);
 }
 
 int
@@ -288,9 +281,9 @@ entrylist_load(struct Server *s, const char *cfg_dir)
 		}
 		car->is_server_admin = (uint8_t)json_obj_get_int(e,
 		    "isServerAdmin", 0);
-		copy_str(car->team_name, sizeof(car->team_name),
+		utf8_copy(car->team_name, sizeof(car->team_name),
 		    json_obj_get_str(e, "teamName"));
-		copy_str(car->custom_car, sizeof(car->custom_car),
+		utf8_copy(car->custom_car, sizeof(car->custom_car),
 		    json_obj_get_str(e, "customCar"));
 
 		drivers = json_obj_get(e, "drivers");
@@ -303,13 +296,13 @@ entrylist_load(struct Server *s, const char *cfg_dir)
 			    json_arr_at(drivers, dj);
 			struct DriverInfo *d = &car->drivers[dj];
 
-			copy_str(d->first_name, sizeof(d->first_name),
+			utf8_copy(d->first_name, sizeof(d->first_name),
 			    json_obj_get_str(dnode, "firstName"));
-			copy_str(d->last_name, sizeof(d->last_name),
+			utf8_copy(d->last_name, sizeof(d->last_name),
 			    json_obj_get_str(dnode, "lastName"));
-			copy_str(d->short_name, sizeof(d->short_name),
+			utf8_copy(d->short_name, sizeof(d->short_name),
 			    json_obj_get_str(dnode, "shortName"));
-			copy_str(d->steam_id, sizeof(d->steam_id),
+			utf8_copy(d->steam_id, sizeof(d->steam_id),
 			    json_obj_get_str(dnode, "playerID"));
 			d->driver_category = (uint8_t)json_obj_get_int(
 			    dnode, "driverCategory", 0);

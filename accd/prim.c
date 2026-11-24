@@ -567,3 +567,21 @@ wr_str_raw(struct ByteBuf *bb, const char *s)
 		return -1;
 	return 0;
 }
+
+void
+utf8_copy(char *dst, size_t dstsz, const char *src)
+{
+	size_t n;
+
+	if (src == NULL || dstsz == 0)
+		return;
+	n = strlen(src);
+	if (n >= dstsz) {
+		n = dstsz - 1;
+		/* src[n] is the first byte left out: back off to its lead. */
+		while (n > 0 && ((unsigned char)src[n] & 0xc0) == 0x80)
+			n--;
+	}
+	memcpy(dst, src, n);
+	dst[n] = '\0';
+}
