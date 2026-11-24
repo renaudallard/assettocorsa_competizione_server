@@ -428,13 +428,17 @@ penalty_enqueue(struct Server *s, int car_id, uint8_t exe_kind,
 
 	/* Post-race time penalty: counter is seconds, threshold 256. */
 	if (exe_kind == EXE_TP) {
+		int64_t sum;
+
 		st = &race->pen_state[EXE_TP];
 		if (st->severity == 0) {
 			st->severity = EXE_TP;
 			st->category = category;
 			st->reason = reason;
 		}
-		st->counter += value;
+		/* value comes from the client, only checked to be > 0. */
+		sum = (int64_t)st->counter + value;
+		st->counter = sum > INT32_MAX ? INT32_MAX : (int32_t)sum;
 		st->issued_ms = now_ms;
 		/*
 		 * Update the car's single PostRaceTime entry with the
@@ -815,7 +819,7 @@ penalty_clear_tp(struct Server *s, int car_id)
 uint32_t
 penalty_total_ms(const struct PenaltyQueue *q)
 {
-	uint32_t total = 0;
+	uint64_t total = 0;
 	int i;
 
 	if (q == NULL)
@@ -843,7 +847,7 @@ penalty_total_ms(const struct PenaltyQueue *q)
 			 * coarse PEN_TP5 / PEN_TP15 enum bucket.
 			 */
 			if (p->laps_remaining > 0)
-				total += (uint32_t)p->laps_remaining * 1000u;
+				total += (uint64_t)p->laps_remaining * 1000u;
 			break;
 		case PEN_TP30:		total += 30000;		break;
 		case PEN_TP40:		total += 40000;		break;
@@ -873,7 +877,8 @@ penalty_total_ms(const struct PenaltyQueue *q)
 			break;
 		}
 	}
-	return total;
+	/* A runaway client TP total must not wrap to a small time. */
+	return total > UINT32_MAX ? UINT32_MAX : (uint32_t)total;
 }
 
 
