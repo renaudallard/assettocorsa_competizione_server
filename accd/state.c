@@ -791,6 +791,28 @@ server_find_pit_slot(struct Server *s, int self)
 }
 
 /*
+ * 1 when another used car with a different race number (or the car in
+ * slot car_id has none) already holds grid slot g, the exe's occupancy
+ * test at FUN_140025690:620.
+ */
+int
+server_grid_slot_taken(const struct Server *s, int car_id, int g)
+{
+	int i, my_num = s->cars[car_id].race_number;
+
+	for (i = 0; i < ACC_MAX_CARS; i++) {
+		const struct CarEntry *ce = &s->cars[i];
+
+		if (i == car_id || !ce->used)
+			continue;
+		if (ce->race.grid_position == g &&
+		    (ce->race_number != my_num || my_num < 0))
+			return 1;
+	}
+	return 0;
+}
+
+/*
  * Validate an entrylist defaultGridPosition (0-based) against the live grid,
  * mirroring the exe FUN_140025690:612-637.  Returns dgp when it is free (no
  * other used car with a different race number already holds that slot) and
@@ -800,29 +822,18 @@ server_find_pit_slot(struct Server *s, int self)
 int
 server_validate_default_grid(struct Server *s, int car_id, int dgp)
 {
-	int i, is_private, pit, my_num;
+	int is_private, pit, my_num;
 
 	if (dgp < 0 || car_id < 0 || car_id >= ACC_MAX_CARS)
 		return -1;
 	my_num = s->cars[car_id].race_number;
-	for (i = 0; i < ACC_MAX_CARS; i++) {
-		const struct CarEntry *ce = &s->cars[i];
-
-		if (i == car_id || !ce->used)
-			continue;
-		/*
-		 * exe :620 — another car on this slot with a different race
-		 * number (or this car has none) means the slot is taken.
-		 */
-		if (ce->race.grid_position == dgp &&
-		    (ce->race_number != my_num || my_num < 0)) {
-			log_warn("EntryList defaultGridPosition %d for race "
-			    "number %d is already occupied. Please check the "
-			    "entrylist.json to have unique values, and/or "
-			    "don't mix defaultGridPosition with Qualifying "
-			    "sessions", dgp, my_num);
-			return -1;
-		}
+	if (server_grid_slot_taken(s, car_id, dgp)) {
+		log_warn("EntryList defaultGridPosition %d for race "
+		    "number %d is already occupied. Please check the "
+		    "entrylist.json to have unique values, and/or "
+		    "don't mix defaultGridPosition with Qualifying "
+		    "sessions", dgp, my_num);
+		return -1;
 	}
 	/* exe :632-637 — clamp to the track's private pit count. */
 	is_private = !s->register_to_lobby || s->is_cp_server ||

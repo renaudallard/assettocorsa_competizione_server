@@ -1408,6 +1408,7 @@ int	server_find_grid_slot(struct Server *s);
  */
 int	server_find_pit_slot(struct Server *s, int self);
 int	server_validate_default_grid(struct Server *s, int car_id, int dgp);
+int	server_grid_slot_taken(const struct Server *s, int car_id, int g);
 
 /*
  * Pick a unique race number for a joining car.  Mirrors the loop

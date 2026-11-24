@@ -3238,7 +3238,21 @@ post_slot_assignment:
 		 * When unset: entrylist.json defaultGridPosition wins,
 		 * otherwise pick the next free slot per FUN_140021090
 		 * (server_find_grid_slot).
+		 *
+		 * A kept position is only free while the car is in use:
+		 * server_find_grid_slot skips departed cars, like the exe
+		 * (FUN_14001c300 drops them from its car list), so a joiner
+		 * may have taken it meanwhile.  The exe checks every join
+		 * against the live grid; give up a taken one the same way.
 		 */
+		if (car->race.grid_position >= 0 &&
+		    server_grid_slot_taken(s, (int)(car - s->cars),
+		    car->race.grid_position)) {
+			log_info("grid position %d of car %u was taken, "
+			    "assigning another", (int)car->race.grid_position,
+			    (unsigned)car->car_id);
+			car->race.grid_position = -1;
+		}
 		if (car->race.grid_position < 0) {
 			/*
 			 * exe FUN_140025690:612-637 validates the configured
