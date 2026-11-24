@@ -123,15 +123,25 @@ penalty_materialize(struct Server *s, int car_id, uint8_t exe_kind,
 	q = &s->cars[car_id].race.pen;
 	if (q->count >= ACC_MAX_PENALTIES) {
 		/*
-		 * Ring-buffer eviction: drop slot 0 (oldest) so the
-		 * newest entry always lands at slots[count-1] and the
-		 * per-car tail bytes track the most recent penalty.
-		 * Kunos's FUN_140125f50:152 keeps a single-entry-per-car
-		 * list at param_1+0x30; we approximate by keeping a
-		 * sliding window of the latest ACC_MAX_PENALTIES.
+		 * Eviction keeps the order, so the newest entry always
+		 * lands at slots[count-1] and the per-car tail bytes track
+		 * the most recent penalty.  Kunos's FUN_140125f50:152 keeps
+		 * a single-entry-per-car list at param_1+0x30; we
+		 * approximate by keeping a sliding window of the latest
+		 * ACC_MAX_PENALTIES.  Served entries stay in the queue for
+		 * results.json and an RBL took effect when it was issued,
+		 * so drop the oldest of those first and only drop a live
+		 * penalty when every entry is still live.
 		 */
-		int j;
-		for (j = 0; j < ACC_MAX_PENALTIES - 1; j++)
+		int j, victim = 0;
+
+		for (j = 0; j < ACC_MAX_PENALTIES; j++)
+			if (q->slots[j].served ||
+			    q->slots[j].kind == PEN_RBL) {
+				victim = j;
+				break;
+			}
+		for (j = victim; j < ACC_MAX_PENALTIES - 1; j++)
 			q->slots[j] = q->slots[j + 1];
 		q->count = ACC_MAX_PENALTIES - 1;
 	}
@@ -226,6 +236,26 @@ penalty_materialize(struct Server *s, int car_id, uint8_t exe_kind,
 }
 
 /*
+ * Index of the car's live PostRaceTime entry (the single TP5/TP15
+ * slot penalty_set_tp keeps), or -1 when there is none.
+ */
+static int
+penalty_find_tp(const struct PenaltyQueue *q)
+{
+	int i;
+
+	for (i = 0; i < q->count; i++) {
+		const struct PenaltyEntry *p = &q->slots[i];
+
+		if (p->served || p->race_end_tp != 0)
+			continue;
+		if (p->kind == PEN_TP5 || p->kind == PEN_TP15)
+			return i;
+	}
+	return -1;
+}
+
+/*
  * Maintain a SINGLE live PostRaceTime entry per car, mirroring the exe's
  * PenaltySheet +0x70 counter (FUN_140125f50:97-100 accumulates one
  * counter and never pushes a Penalty below the 256 s threshold).  Update
@@ -245,12 +275,9 @@ penalty_set_tp(struct Server *s, int car_id, int32_t total_sec,
 	if (car_id < 0 || car_id >= ACC_MAX_CARS || !s->cars[car_id].used)
 		return -1;
 	q = &s->cars[car_id].race.pen;
-	for (i = 0; i < q->count; i++) {
+	if ((i = penalty_find_tp(q)) >= 0) {
 		struct PenaltyEntry *p = &q->slots[i];
-		if (p->served || p->race_end_tp != 0)
-			continue;
-		if (p->kind != PEN_TP5 && p->kind != PEN_TP15)
-			continue;
+
 		/*
 		 * Exe FUN_140125f50:85-93 updates only kind (+0x59) and
 		 * laps_remaining (+0x70) on an existing TP entry; reason
@@ -478,6 +505,8 @@ penalty_enqueue(struct Server *s, int car_id, uint8_t exe_kind,
 			 * materialise twice.
 			 */
 			race->dtsg_ladder_sev = EXE_DQ;
+			/* The DQ may have shifted or evicted the TP slot. */
+			tp_slot = penalty_find_tp(&race->pen);
 		}
 		return tp_slot;
 	}

@@ -198,6 +198,7 @@ UNITTESTS =	tests/test_bop \
 		tests/test_disconnect_notify \
 		tests/test_first_lap \
 		tests/test_grid \
+		tests/test_penalty_queue \
 		tests/test_race_finish \
 		tests/test_race_progress \
 		tests/test_quali_overtime \
@@ -224,6 +225,9 @@ tests/test_first_lap: tests/test_first_lap.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_grid: tests/test_grid.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
+tests/test_penalty_queue: tests/test_penalty_queue.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_race_finish: tests/test_race_finish.c ${TESTOBJS}
@@ -260,6 +264,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_disconnect_notify
 	tests/test_first_lap
 	tests/test_grid
+	tests/test_penalty_queue
 	tests/test_race_finish
 	tests/test_race_progress
 	tests/test_quali_overtime
