@@ -55,6 +55,9 @@
 #define WX_LIN_DRIFT	1.1574074e-05f	/* 1 / 86400 (per-day drift) */
 #define WX_CARRIER_K	27502.006f	/* high-freq carrier scale */
 
+/* Upper bound on a car speed fed to the grip integrator, in m/s. */
+#define WX_MAX_CAR_SPEED	1000.0f
+
 static float
 clamp01(float v)
 {
@@ -831,14 +834,21 @@ weather_grip_live(struct Server *s, float dt_s)
 	int i;
 
 	/* Sum |vec_c| (m/s) over occupied slots; the exe sums every car's
-	 * speed (FUN_14011fa40), and a stationary car contributes ~0. */
+	 * speed (FUN_14011fa40), and a stationary car contributes ~0.
+	 * vec_c comes straight off the 0x1e wire: a NaN or overflowing
+	 * sum would turn G3c into NaN, which no later step clears, so
+	 * leave out a car whose speed is not finite or above anything a
+	 * car can do. */
 	for (i = 0; i < ACC_MAX_CARS; i++) {
 		const float *v;
+		float speed;
 
 		if (!s->cars[i].used)
 			continue;
 		v = s->cars[i].rt.vec_c;
-		traffic += sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+		speed = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+		if (isfinite(speed) && speed <= WX_MAX_CAR_SPEED)
+			traffic += speed;
 	}
 	ambient = (w->randomness != 0 && w->ambient_current != 0.0f)
 	    ? w->ambient_current
