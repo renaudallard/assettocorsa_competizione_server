@@ -27,10 +27,9 @@
  * json.c -- recursive-descent JSON parser.
  *
  * One slab allocation per parse holds nodes, pair arrays, item
- * arrays, and string bytes.  The slab grows on demand via
- * realloc.  All pointers into the slab are stable for the
- * lifetime of the slab (we never relocate after the parse
- * returns).
+ * arrays, and string bytes.  The slab is sized up front from the
+ * input length and never grows, so every pointer into it stays
+ * valid for the lifetime of the tree.
  *
  * The parser is reentrant.  No global state.
  */
@@ -52,10 +51,14 @@
  * The slab is pre-sized so it never has to realloc during the
  * parse: a realloc would invalidate every pointer (node, key,
  * value, items array) that the recursive walker has already
- * returned.  Empirically the parse tree for ACC config files
- * fits comfortably in 16 * input_len, with a 4 KiB minimum.
+ * returned.  The densest input is nested arrays: each "[" ... "]"
+ * pair costs a 24 B node plus a first 8-slot items array (64 B),
+ * 88 B for 2 input bytes.  A flat array of one-digit numbers costs
+ * at most 24 B per element plus 32 B of doubled items arrays for
+ * every 2 bytes, an object level 160 B for 5.  48 bytes per input
+ * byte covers all of them, with a 4 KiB minimum.
  */
-#define SLAB_OVERHEAD	16
+#define SLAB_OVERHEAD	48
 #define SLAB_MIN	4096
 
 struct slab {
