@@ -2774,13 +2774,15 @@ h_udp_car_update(struct Server *s, struct Conn *c,
 	 * up.  Log-only.
 	 */
 	{
-		int32_t server_now32 = (int32_t)mono_ms();
-		int32_t client_adj = (int32_t)((int64_t)client_ts_ms +
+		uint32_t server_now32 = (uint32_t)mono_ms();
+		uint32_t client_adj = (uint32_t)((int64_t)client_ts_ms +
 		    c->clock_base_ms + (int64_t)c->drift_ms);
+		/* Difference modulo 2^32, without signed overflow. */
+		int32_t ahead = (int32_t)(client_adj - server_now32);
 		int threshold = s->legacy_netcode ? 25 : 5;
-		if (client_adj - server_now32 > threshold)
+		if (ahead > threshold)
 			log_warn("onCarUpdate: timestamp %d ms in future",
-			    client_adj - server_now32);
+			    (int)ahead);
 	}
 
 	rt->packet_seq = seq;
@@ -2809,14 +2811,21 @@ h_udp_car_update(struct Server *s, struct Conn *c,
 	 * sentinel path).  Car+0x50 (wire +0x07) = (int)(best_rtt + drift).
 	 */
 	if (c->session_clock_seen) {
-		double srv = (double)(int32_t)(uint32_t)mono_ms();
-		double cli = (double)(int32_t)(uint32_t)client_ts_ms;
+		uint64_t srv = mono_ms();
 
+		/*
+		 * Take the client delta modulo 2^32 and the server one on
+		 * the 64-bit clock.  Casting each clock to int32 first, as
+		 * the exe does, jumps the drift by 2^32 whenever a clock
+		 * crosses 2^31 ms, which for the server is every boot past
+		 * 24.8 days of uptime.
+		 */
 		if (c->drift_valid)
-			c->drift_ms += (cli - c->drift_prev_client) -
-			    (srv - c->drift_prev_server);
+			c->drift_ms += (double)(int32_t)(client_ts_ms -
+			    c->drift_prev_client) -
+			    (double)(srv - c->drift_prev_server);
 		c->drift_prev_server = srv;
-		c->drift_prev_client = cli;
+		c->drift_prev_client = client_ts_ms;
 		c->drift_valid = 1;
 	}
 	c->last_udp_client_ts = client_ts_ms;

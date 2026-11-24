@@ -920,9 +920,9 @@ struct Conn {
 						 * best-RTT pong; Car+0x50 (wire
 						 * +0x07) = (int)(best_rtt_ms +
 						 * drift_ms) */
-	double		drift_prev_server;	/* prev server_ms as double
+	uint64_t	drift_prev_server;	/* prev mono_ms
 						 * (conn[0x280cc]) */
-	double		drift_prev_client;	/* prev client_ts as double
+	uint32_t	drift_prev_client;	/* prev client_ts
 						 * (conn[0x280ce]) */
 	int8_t		drift_valid;		/* 0 = skip drift update on first
 						 * 0x1e after pong reset; 1 = prev
