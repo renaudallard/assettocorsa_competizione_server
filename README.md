@@ -252,7 +252,9 @@
 - **Penalty system** — per-car queue, mandatory pitstop tracking,
   3-lap deadline countdown for DT/SG with auto-DQ on miss.
   Pit-speeding is detected and reported by the AC2 client (the server
-  relays it), matching the dedicated server.
+  relays it), matching the dedicated server.  The mandatory pit and
+  driver stint checks run as each car takes the flag, so a driver who
+  leaves before the race ends still gets the penalty.
 - **Persistent bans** — `/ban` writes to `cfg/banlist.txt` and
   survives restarts; banned Steam IDs are rejected on reconnect.
 

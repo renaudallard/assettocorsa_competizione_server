@@ -369,6 +369,8 @@ struct CarRaceState {
 						 * skip FUN_140127440 short-
 						 * circuit (one race-end penalty
 						 * per car) */
+	uint8_t		race_end_checked;	/* race-end checks already ran
+						 * for this car this session */
 	uint8_t		on_track;		/* mirrors exe car+0x153:
 						 * last ACP_CAR_LOCATION_UPDATE
 						 * (0x32) had location==Track.

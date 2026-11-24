@@ -130,6 +130,7 @@ uint64_t session_green_ms(const struct Server *s);
 void	stint_start_tracking(struct Server *s, int car_id);
 void	stint_stop_tracking(struct Server *s, int car_id);
 void	stint_check_violations(struct Server *s);
+void	session_race_end_check_car(struct Server *s, int car_id);
 
 /*
  * Snapshot the current session's race state into each used car's

@@ -877,6 +877,7 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			 */
 			if (car_field & 0x0400) {
 				s->cars[c->car_id].race.finished = 1;
+				session_race_end_check_car(s, c->car_id);
 				session_overtime_car_finished(s, c->car_id);
 			}
 			session_quali_drop_eligibility(s, c->car_id);

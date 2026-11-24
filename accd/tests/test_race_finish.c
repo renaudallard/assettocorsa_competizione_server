@@ -4,7 +4,9 @@
  * the lapped car then finishes on its next one. A finished car
  * crossing again must not end overtime while another car is still
  * racing, and every way overtime ends leaves the full postRaceSeconds.
- * Driven through the real 0x21 lap handler and session tick.
+ * The race-end checks run on the finishing crossing, so they still
+ * apply to a car that leaves before the end.  Driven through the real
+ * 0x21 lap handler and session tick.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -169,13 +171,38 @@ check_deadline(void)
 	free(s);
 }
 
+/*
+ * A car that finishes without its mandatory pit stop and leaves before
+ * the race ends still gets the race-end penalty.
+ */
+static void
+check_departed_finisher(void)
+{
+	struct Server *s = race_in_overtime();
+	struct Conn *leader, *other;
+
+	s->mandatory_pit_count = 1;
+	leader = add_car(s, 0, 10, 1);
+	other = add_car(s, 1, 9, 2);
+	cross(s, leader);
+	conn_drop(s, leader);
+	stint_check_violations(s);
+	expect(s->cars[0].race.pen.count > 0 &&
+	    s->cars[0].race.race_end_short_circuit,
+	    "departed finisher escaped the mandatory pit penalty");
+	conn_drop(s, other);
+	free(s);
+}
+
 int
 main(void)
 {
 	check_finish_order();
 	check_deadline();
+	check_departed_finisher();
 	if (failed)
 		return 1;
-	printf("PASS: race overtime finish order and deadline\n");
+	printf("PASS: race overtime finish order, deadline and race-end "
+	    "checks\n");
 	return 0;
 }

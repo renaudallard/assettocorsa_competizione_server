@@ -1857,6 +1857,162 @@ stint_stop_tracking(struct Server *s, int car_id)
 	}
 }
 
+/*
+ * Race-end checks for one car (FUN_14012ae10): mandatory pit, then
+ * DriverRanNoStint, then ExceededDriverStintLimit.  Runs once per car
+ * and session.  The short circuit is only set when the penalty was
+ * actually applied, so a car the queue refused still gets its DT/SG
+ * conversion.
+ */
+static void
+race_end_check_car(struct Server *s, int i, int is_race)
+{
+	struct CarEntry *car = &s->cars[i];
+	struct CarRaceState *r = &car->race;
+	int d;
+
+	if (r->race_end_checked)
+		return;
+	r->race_end_checked = 1;
+	/* Flush any in-progress stint before checking. */
+	stint_stop_tracking(s, i);
+	if (r->disqualified)
+		return;	/* already DQ'd, skip */
+
+	/*
+	 * Mandatory-pitstop violation (FUN_14012ae10 first DQ
+	 * branch, Disqualified_IgnoredMandatoryPit, category 6).
+	 * Only runs in race sessions where the car actually raced.
+	 */
+	if (is_race && s->mandatory_pit_count > 0 &&
+	    r->lap_count > 0 &&
+	    r->mandatory_pit_served < s->mandatory_pit_count) {
+		log_info("Car %d ignored mandatory pit (need %u, "
+		    "served %u) -> DQ", i,
+		    (unsigned)s->mandatory_pit_count,
+		    (unsigned)r->mandatory_pit_served);
+		/*
+		 * force=0 so penalty_enqueue's cat6 rewrite fires:
+		 * the exe (FUN_14012ae10 -> FUN_140125f50:141) turns a
+		 * non-forced IgnoredMandatoryPit DQ into a 130 s post-
+		 * race time penalty, NOT an outright DQ.  value=0 and
+		 * category 6 match the exe call; the rewrite overrides
+		 * both to 130 / cat 8.  One session-end violation per
+		 * car, so stop here.
+		 */
+		if (penalty_enqueue(s, i, EXE_DQ, 6, 0, 0, 0,
+		    REASON_IGNORED_MANDATORY_PIT) >= 0)
+			r->race_end_short_circuit = 1;
+		return;
+	}
+
+	/*
+	 * Driver-ran-no-stint violation (FUN_14012ae10 second DQ
+	 * branch, Disqualified_DriverRanNoStint, category 13): a
+	 * multi-driver car where at least one registered driver
+	 * never took a turn.  Gated on a configured driver-stint
+	 * limit, same as the stint-limit check below; single-driver
+	 * entries are exempt.
+	 */
+	if (is_race && s->driver_stint_time_s != 0 &&
+	    car->driver_count > 1 && r->lap_count > 0) {
+		int skipped = -1;
+
+		for (d = 0; d < car->driver_count &&
+		    d < ACC_MAX_DRIVERS_PER_CAR; d++) {
+			if (r->driver_stint_ms[d] == 0) {
+				skipped = d;
+				break;
+			}
+		}
+		if (skipped >= 0) {
+			log_info("Car %d driver %d never took a "
+			    "stint -> DQ", i, skipped);
+			/*
+			 * kunos materializes this as category 13
+			 * (DriverRanNoStint) but FUN_1400f03b0 has no
+			 * cat-13 DQ entry, so the 0x36 tail byte is 0.
+			 * accd's reason enum is crossed against the
+			 * kunos category labels (see handlers.c 0x41
+			 * map): REASON_EXCEEDED_DRIVER_STINT_LIMIT is
+			 * the one whose PEN_DQ wire value is 0, so it
+			 * is the correct reason here.  Category stays
+			 * 13 for the results.json label.
+			 */
+			if (penalty_enqueue(s, i, EXE_DQ, 13, 0, 1,
+			    0, REASON_EXCEEDED_DRIVER_STINT_LIMIT) >= 0)
+				r->race_end_short_circuit = 1;
+			return;
+		}
+	}
+
+	/*
+	 * Per-driver stint-time violation (FUN_14012ae10 third DQ
+	 * branch, ExceededDriverStintLimit, category 12).  Only runs
+	 * when the driver-stint limit is configured.
+	 */
+	if (s->driver_stint_time_s != 0) {
+		int violated = 0;
+		uint32_t limit_s = s->driver_stint_time_s;
+
+		for (d = 0; d < car->driver_count &&
+		    d < ACC_MAX_DRIVERS_PER_CAR; d++) {
+			uint32_t stint_s = (uint32_t)(
+			    r->driver_stint_ms[d] / 1000);
+			/*
+			 * Compare in ms like the exe (FUN_14012ae10:
+			 * limit_s*1000 < stint_ms); truncating to whole
+			 * seconds first would grant up to ~999 ms of
+			 * leniency at the boundary.
+			 */
+			if ((int64_t)r->driver_stint_ms[d] >
+			    (int64_t)limit_s * 1000) {
+				log_info("Car %d driver %d stint "
+				    "%us > limit %us -> DQ", i, d,
+				    (unsigned)stint_s,
+				    (unsigned)limit_s);
+				violated = 1;
+				break;
+			}
+		}
+		if (violated) {
+			/*
+			 * kunos materializes this as category 12
+			 * (ExceededDriverStintLimit); FUN_1400f03b0
+			 * cat-12 DQ -> wire 0x1c (28).  accd's crossed
+			 * reason enum yields 28 for PEN_DQ under
+			 * REASON_DRIVER_RAN_NO_STINT, so that is the
+			 * correct reason here.  Category stays 12 for
+			 * the results.json label.
+			 */
+			if (penalty_enqueue(s, i, EXE_DQ, 12, 0,
+			    1, 0,
+			    REASON_DRIVER_RAN_NO_STINT) >= 0)
+				r->race_end_short_circuit = 1;
+			return;	/* already DQ'd */
+		}
+	}
+}
+
+/*
+ * The exe (FUN_14012b380) runs the race-end checks as a car crosses
+ * S/F in PHASE_OVERTIME or later, while it is still connected.  Called
+ * from the lap handler when that crossing finishes the car, so a
+ * driver who leaves after the flag cannot skip them.
+ */
+void
+session_race_end_check_car(struct Server *s, int car_id)
+{
+	struct CarEntry *car;
+
+	if (car_id < 0 || car_id >= ACC_MAX_CARS)
+		return;
+	car = &s->cars[car_id];
+	if (car->driver_count == 0 || car->race.lap_count == 0)
+		return;
+	race_end_check_car(s, car_id, session_is_race(s));
+}
+
 void
 stint_check_violations(struct Server *s)
 {
@@ -1888,8 +2044,6 @@ stint_check_violations(struct Server *s)
 
 	for (i = 0; i < ACC_MAX_CARS; i++) {
 		struct CarEntry *car = &s->cars[i];
-		struct CarRaceState *r;
-		int d;
 
 		if (car->driver_count == 0 || car->race.lap_count == 0)
 			continue;
@@ -1906,125 +2060,7 @@ stint_check_violations(struct Server *s)
 		if (!car->race.finished &&
 		    (uint32_t)car->race.lap_count < leader_laps)
 			continue;
-		r = &car->race;
-		/* Flush any in-progress stint before checking. */
-		stint_stop_tracking(s, i);
-		if (r->disqualified)
-			continue;	/* already DQ'd, skip */
-
-		/*
-		 * Mandatory-pitstop violation (FUN_14012ae10 first DQ
-		 * branch, Disqualified_IgnoredMandatoryPit, category 6).
-		 * Only runs in race sessions where the car actually raced.
-		 */
-		if (is_race && s->mandatory_pit_count > 0 &&
-		    r->lap_count > 0 &&
-		    r->mandatory_pit_served < s->mandatory_pit_count) {
-			log_info("Car %d ignored mandatory pit (need %u, "
-			    "served %u) -> DQ", i,
-			    (unsigned)s->mandatory_pit_count,
-			    (unsigned)r->mandatory_pit_served);
-			/*
-			 * force=0 so penalty_enqueue's cat6 rewrite fires:
-			 * the exe (FUN_14012ae10 -> FUN_140125f50:141) turns a
-			 * non-forced IgnoredMandatoryPit DQ into a 130 s post-
-			 * race time penalty, NOT an outright DQ.  value=0 and
-			 * category 6 match the exe call; the rewrite overrides
-			 * both to 130 / cat 8.  One session-end violation per
-			 * car, so continue unconditionally.
-			 */
-			(void)penalty_enqueue(s, i, EXE_DQ, 6, 0, 0, 0,
-			    REASON_IGNORED_MANDATORY_PIT);
-			r->race_end_short_circuit = 1;
-			continue;
-		}
-
-		/*
-		 * Driver-ran-no-stint violation (FUN_14012ae10 second DQ
-		 * branch, Disqualified_DriverRanNoStint, category 13): a
-		 * multi-driver car where at least one registered driver
-		 * never took a turn.  Gated on a configured driver-stint
-		 * limit, same as the stint-limit check below; single-driver
-		 * entries are exempt.
-		 */
-		if (is_race && s->driver_stint_time_s != 0 &&
-		    car->driver_count > 1 && r->lap_count > 0) {
-			int skipped = -1;
-
-			for (d = 0; d < car->driver_count &&
-			    d < ACC_MAX_DRIVERS_PER_CAR; d++) {
-				if (r->driver_stint_ms[d] == 0) {
-					skipped = d;
-					break;
-				}
-			}
-			if (skipped >= 0) {
-				log_info("Car %d driver %d never took a "
-				    "stint -> DQ", i, skipped);
-				/*
-				 * kunos materializes this as category 13
-				 * (DriverRanNoStint) but FUN_1400f03b0 has no
-				 * cat-13 DQ entry, so the 0x36 tail byte is 0.
-				 * accd's reason enum is crossed against the
-				 * kunos category labels (see handlers.c 0x41
-				 * map): REASON_EXCEEDED_DRIVER_STINT_LIMIT is
-				 * the one whose PEN_DQ wire value is 0, so it
-				 * is the correct reason here.  Category stays
-				 * 13 for the results.json label.
-				 */
-				(void)penalty_enqueue(s, i, EXE_DQ, 13, 0, 1,
-				    0, REASON_EXCEEDED_DRIVER_STINT_LIMIT);
-				r->race_end_short_circuit = 1;
-				continue;
-			}
-		}
-
-		/*
-		 * Per-driver stint-time violation (FUN_14012ae10 third DQ
-		 * branch, ExceededDriverStintLimit, category 12).  Only runs
-		 * when the driver-stint limit is configured.
-		 */
-		if (s->driver_stint_time_s != 0) {
-			int violated = 0;
-			uint32_t limit_s = s->driver_stint_time_s;
-
-			for (d = 0; d < car->driver_count &&
-			    d < ACC_MAX_DRIVERS_PER_CAR; d++) {
-				uint32_t stint_s = (uint32_t)(
-				    r->driver_stint_ms[d] / 1000);
-				/*
-				 * Compare in ms like the exe (FUN_14012ae10:
-				 * limit_s*1000 < stint_ms); truncating to whole
-				 * seconds first would grant up to ~999 ms of
-				 * leniency at the boundary.
-				 */
-				if ((int64_t)r->driver_stint_ms[d] >
-				    (int64_t)limit_s * 1000) {
-					log_info("Car %d driver %d stint "
-					    "%us > limit %us -> DQ", i, d,
-					    (unsigned)stint_s,
-					    (unsigned)limit_s);
-					violated = 1;
-					break;
-				}
-			}
-			if (violated) {
-				/*
-				 * kunos materializes this as category 12
-				 * (ExceededDriverStintLimit); FUN_1400f03b0
-				 * cat-12 DQ -> wire 0x1c (28).  accd's crossed
-				 * reason enum yields 28 for PEN_DQ under
-				 * REASON_DRIVER_RAN_NO_STINT, so that is the
-				 * correct reason here.  Category stays 12 for
-				 * the results.json label.
-				 */
-				(void)penalty_enqueue(s, i, EXE_DQ, 12, 0,
-				    1, 0,
-				    REASON_DRIVER_RAN_NO_STINT);
-				r->race_end_short_circuit = 1;
-				continue;	/* already DQ'd */
-			}
-		}
+		race_end_check_car(s, i, is_race);
 	}
 }
 
