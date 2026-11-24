@@ -272,6 +272,7 @@ test: ${PROG} ${UNITTESTS}
 	python3 tests/smoke_report_cooldown.py
 	python3 tests/smoke_unauth_per_ip.py
 	python3 tests/smoke_duplicate_handshake.py
+	python3 tests/smoke_kick_rehandshake.py
 	python3 tests/smoke_empty_reset.py
 	python3 tests/smoke_handshake.py
 	python3 tests/smoke_reject_codes.py

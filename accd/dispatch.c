@@ -111,7 +111,7 @@ dispatch_one_tcp(struct Server *s, struct Conn *c,
 	 * handshake; the only path that does is a reconnect, which
 	 * goes through conn_drop + a fresh socket.
 	 */
-	if (c->state == CONN_AUTH && msg_id == ACP_REQUEST_CONNECTION) {
+	if (c->state != CONN_UNAUTH && msg_id == ACP_REQUEST_CONNECTION) {
 		log_warn("tcp: duplicate 0x09 on authenticated conn=%u "
 		    "(dropping)", (unsigned)c->conn_id);
 		return -1;
@@ -201,6 +201,14 @@ dispatch_tcp(struct Server *s, struct Conn *c)
 	int rc;
 
 	for (;;) {
+		/*
+		 * A frame may mark the conn for disconnect (kick, tx
+		 * backlog over the hard cap).  Leave the rest of the batch
+		 * to the teardown: a later 0x09 would otherwise run on a
+		 * conn that is going away and orphan its car slot.
+		 */
+		if (c->state == CONN_DISCONNECT)
+			return 0;
 		rc = bb_take_frame(&c->rx, &body, &len, &consumed);
 		if (rc == 0)
 			return 0;
