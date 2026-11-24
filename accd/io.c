@@ -303,16 +303,24 @@ int
 atomic_close(FILE *fp, const char *tmp_path, const char *path,
     const char *who)
 {
-	if (fflush(fp) != 0) {
-		log_warn("%s: fflush %s: %s",
+	/*
+	 * A write that failed earlier only sets the stream error flag, so
+	 * check it as well as the final flush, and never rename a file the
+	 * kernel could not commit over the good one.
+	 */
+	if (fflush(fp) != 0 || ferror(fp)) {
+		log_warn("%s: write %s failed", who, tmp_path);
+		fclose(fp);
+		(void)unlink(tmp_path);
+		return -1;
+	}
+	if (fsync(fileno(fp)) != 0) {
+		log_warn("%s: fsync %s: %s",
 		    who, tmp_path, strerror(errno));
 		fclose(fp);
 		(void)unlink(tmp_path);
 		return -1;
 	}
-	if (fsync(fileno(fp)) != 0)
-		log_warn("%s: fsync %s: %s",
-		    who, tmp_path, strerror(errno));
 	if (fclose(fp) != 0) {
 		log_warn("%s: fclose %s: %s",
 		    who, tmp_path, strerror(errno));

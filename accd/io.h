@@ -103,7 +103,9 @@ int	tcp_send_framed(int fd, const void *body, size_t len);
  * <path>.tmp for the caller to fprintf/fputs into; atomic_close
  * does fflush + fsync + fclose + rename onto the real path so an
  * observer sees either the previous content or the new content,
- * never a torn write.
+ * never a torn write.  Any write, flush or fsync error, including
+ * one left in the stream error flag by an earlier fprintf, keeps
+ * the previous file.
  *
  * tmp_out must have room for at least strlen(path) + 5 bytes
  * (".tmp\0").  `who` is a short tag included in any log warning.

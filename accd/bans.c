@@ -118,9 +118,9 @@ bans_save(const struct BanList *bl, const char *cfg_dir)
 
 	/*
 	 * Route through the io.c helpers so we pick up the same
-	 * fsync-before-rename + ferror handling as ratings.json /
-	 * results.json — a crash or power loss mid-write no longer
-	 * renames an empty .tmp onto the live banlist.
+	 * ferror + fsync-before-rename handling as ratings.json /
+	 * results.json — a failed write, crash or power loss no longer
+	 * renames a short .tmp onto the live banlist.
 	 */
 	f = atomic_open(tmp, sizeof(tmp), path, "bans");
 	if (f == NULL)
@@ -128,12 +128,6 @@ bans_save(const struct BanList *bl, const char *cfg_dir)
 	fprintf(f, "# accd ban list -- one Steam64 ID per line\n");
 	for (i = 0; i < bl->count; i++)
 		fprintf(f, "%s\n", bl->entries[i]);
-	if (ferror(f)) {
-		log_warn("bans: write %s: %s", tmp, strerror(errno));
-		fclose(f);
-		(void)unlink(tmp);
-		return;
-	}
 	(void)atomic_close(f, tmp, path, "bans");
 }
 
