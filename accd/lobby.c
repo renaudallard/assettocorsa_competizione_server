@@ -299,6 +299,13 @@ lobby_send_framed(struct LobbyClient *l, const void *body, size_t len)
 		log_warn("lobby: oversize msg %zu bytes, dropped", len);
 		return -1;
 	}
+	/*
+	 * Once a send failed the stream may hold part of a frame, so
+	 * nothing more may go out on it.  The link is torn down by
+	 * lobby_handle_io or lobby_tick once they are done with rx_buf.
+	 */
+	if (l->link_lost)
+		return -1;
 	hdr[0] = (unsigned char)(len & 0xff);
 	hdr[1] = (unsigned char)((len >> 8) & 0xff);
 
@@ -341,8 +348,8 @@ lobby_send_framed(struct LobbyClient *l, const void *body, size_t len)
 				 * longer block stalls UDP relay + accept for
 				 * every other peer.  A real lobby stall takes
 				 * multiple 100 ms ticks to recover anyway;
-				 * the caller treats -1 as "lost the lobby
-				 * link" and the periodic reconnect resumes.
+				 * a failure marks the link lost and the
+				 * periodic reconnect resumes.
 				 */
 				struct pollfd pfd;
 				int prc;
@@ -351,6 +358,7 @@ lobby_send_framed(struct LobbyClient *l, const void *body, size_t len)
 				prc = poll(&pfd, 1, 100);
 				if (prc <= 0) {
 					log_warn("lobby: writev stalled");
+					l->link_lost = 1;
 					return -1;
 				}
 				if (pfd.revents & (POLLERR | POLLHUP |
@@ -358,11 +366,13 @@ lobby_send_framed(struct LobbyClient *l, const void *body, size_t len)
 					log_warn("lobby: writev peer hung up "
 					    "(revents=0x%x)",
 					    (unsigned)pfd.revents);
+					l->link_lost = 1;
 					return -1;
 				}
 				continue;
 			}
 			log_warn("lobby: writev: %s", strerror(errno));
+			l->link_lost = 1;
 			return -1;
 		}
 		if (hdr_off < 2) {
@@ -1034,6 +1044,7 @@ lobby_disconnect(struct LobbyClient *l, const char *reason)
 	l->rx_len = l->rx_cap = 0;
 	l->keepalive_ack_pending = 0;
 	l->last_keepalive_ms = 0;
+	l->link_lost = 0;
 	if (l->state == LOBBY_PERMANENTLY_DISABLED)
 		return;	/* sticky terminal state */
 	l->consecutive_fails++;
@@ -1663,6 +1674,10 @@ lobby_tick(struct LobbyClient *l, struct Server *s)
 	    l->state == LOBBY_PERMANENTLY_DISABLED)
 		return;
 
+	if (l->link_lost) {
+		lobby_disconnect(l, "send failed");
+		return;
+	}
 	now = mono_ms();
 
 	switch (l->state) {
@@ -1698,10 +1713,9 @@ lobby_tick(struct LobbyClient *l, struct Server *s)
 			lobby_disconnect(l, "registration ack timeout");
 		break;
 	case LOBBY_REGISTERED:
-		if (l->drivers_dirty) {
-			(void)lobby_send_drivers_update(l, s);
+		if (l->drivers_dirty &&
+		    lobby_send_drivers_update(l, s) == 0)
 			l->drivers_dirty = 0;
-		}
 		/*
 		 * 0xcb session update — sent only on phase transitions
 		 * (session_dirty flag), NOT on a periodic timer.  Kunos
@@ -1709,10 +1723,8 @@ lobby_tick(struct LobbyClient *l, struct Server *s)
 		 * idle window; emitting it every 20 s with a bad phase
 		 * combo previously triggered a reset within ~110 s.
 		 */
-		if (l->session_dirty) {
+		if (l->session_dirty)
 			(void)lobby_send_session_update(l, s);
-			l->session_dirty = 0;
-		}
 		/* Mirror kunos's keepalive cycle (FUN_140048660 case 6):
 		 *   - Send 0xf2 every 30 s if no ack is pending.
 		 *   - If ack stays pending for >30 s after send, the
