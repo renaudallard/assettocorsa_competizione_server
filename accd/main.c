@@ -367,6 +367,17 @@ main(int argc, char **argv)
 	if (optind < argc)
 		cfg_dir = argv[optind];
 
+	/*
+	 * Ratings, bans, the entry list and the sandbox all use the copy
+	 * in srv.cfg_dir: refuse a path it cannot hold rather than load
+	 * from one directory and save to another.
+	 */
+	if (strlen(cfg_dir) >= sizeof(srv.cfg_dir)) {
+		fprintf(stderr, "accd: config directory path longer than "
+		    "%zu bytes\n", sizeof(srv.cfg_dir) - 1);
+		return 1;
+	}
+
 	setup_signals();
 	server_init(&srv);
 
