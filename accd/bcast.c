@@ -174,6 +174,12 @@ conn_send_framed(struct Conn *c, const void *body, size_t len)
 			if (n < 0 && (errno == EAGAIN ||
 			    errno == EWOULDBLOCK))
 				break;
+			/*
+			 * Any other error is fatal for the socket, and once
+			 * part of this frame went out the stream is cut
+			 * mid-frame: tear the conn down either way.
+			 */
+			c->state = CONN_DISCONNECT;
 			return -1;
 		}
 		if (sent >= total)
