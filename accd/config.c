@@ -648,7 +648,7 @@ config_load(struct Server *s, const char *cfg_dir)
 			}
 			d->date_minute = (uint8_t)json_obj_get_int(sn,
 			    "dateMinute", 0);
-			d->dynamic_track_multiplier = (float)json_obj_get_num(sn,
+			d->dynamic_track_multiplier = json_obj_get_float(sn,
 			    "dynamicTrackMultiplier", 0.0);
 			type = json_obj_get_str(sn, "sessionType");
 			if (type != NULL && type[0] == 'P')
@@ -749,13 +749,13 @@ config_load(struct Server *s, const char *cfg_dir)
 		    "configVersion", 0);
 		utf8_copy(s->meta_data, sizeof(s->meta_data),
 		    json_obj_get_str(event, "metaData"));
-		s->formation_trigger_start = (float)json_obj_get_num(event,
+		s->formation_trigger_start = json_obj_get_float(event,
 		    "formationTriggerNormalizedRangeStart",
 		    s->formation_trigger_start);
-		s->green_trigger_start = (float)json_obj_get_num(event,
+		s->green_trigger_start = json_obj_get_float(event,
 		    "greenFlagTriggerNormalizedRangeStart",
 		    s->green_trigger_start);
-		s->green_trigger_end = (float)json_obj_get_num(event,
+		s->green_trigger_end = json_obj_get_float(event,
 		    "greenFlagTriggerNormalizedRangeEnd",
 		    s->green_trigger_end);
 
@@ -767,20 +767,20 @@ config_load(struct Server *s, const char *cfg_dir)
 			 * not numeric.
 			 */
 			/* exe event-config ctor seeds cloudLevel = 0.3. */
-			float clouds = (float)json_obj_get_num(event,
+			float clouds = json_obj_get_float(event,
 			    "cloudLevel", 0.3);
-			float rain = (float)json_obj_get_num(event,
+			float rain = json_obj_get_float(event,
 			    "rain", 0.0);
 			/* exe event-config ctor seeds weatherRandomness = 1. */
 			int randomness = json_obj_get_int(event,
 			    "weatherRandomness", 1);
-			float ws_mean = (float)json_obj_get_num(event,
+			float ws_mean = json_obj_get_float(event,
 			    "windSpeedMean", 0.0);
-			float ws_dev = (float)json_obj_get_num(event,
+			float ws_dev = json_obj_get_float(event,
 			    "windSpeedDeviation", 0.01);
-			float wb_mean = (float)json_obj_get_num(event,
+			float wb_mean = json_obj_get_float(event,
 			    "weatherBaseMean", 0.4);
-			float wb_dev = (float)json_obj_get_num(event,
+			float wb_dev = json_obj_get_float(event,
 			    "weatherBaseDeviation", 0.3);
 			/*
 			 * simracerWeatherConditions (FUN_140104f10:552):
@@ -1028,17 +1028,17 @@ config_load(struct Server *s, const char *cfg_dir)
 			    "raceTempMax", -1);
 			wr->temp_max_diff = json_obj_get_int(wrules,
 			    "maxTempDifference", -1);
-			wr->rain_min = (float)json_obj_get_num(wrules,
+			wr->rain_min = json_obj_get_float(wrules,
 			    "raceRainMin", -1.0);
-			wr->rain_max = (float)json_obj_get_num(wrules,
+			wr->rain_max = json_obj_get_float(wrules,
 			    "raceRainMax", -1.0);
-			wr->rain_min_diff = (float)json_obj_get_num(wrules,
+			wr->rain_min_diff = json_obj_get_float(wrules,
 			    "minRainDifference", -1.0);
-			wr->rain_max_diff = (float)json_obj_get_num(wrules,
+			wr->rain_max_diff = json_obj_get_float(wrules,
 			    "maxRainDifference", -1.0);
-			wr->cloud_min = (float)json_obj_get_num(wrules,
+			wr->cloud_min = json_obj_get_float(wrules,
 			    "minCloudLevel", -1.0);
-			wr->cloud_max = (float)json_obj_get_num(wrules,
+			wr->cloud_max = json_obj_get_float(wrules,
 			    "maxCloudLevel", -1.0);
 			wr->rain_changes = json_obj_get_int(wrules,
 			    "raceRainChanges", -1);

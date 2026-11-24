@@ -102,6 +102,9 @@ const char *
 	json_obj_get_str(const struct json_node *obj, const char *key);
 int	json_obj_get_int(const struct json_node *obj, const char *key, int def);
 double	json_obj_get_num(const struct json_node *obj, const char *key, double def);
+/* json_obj_get_num clamped to the float range, as a float. */
+float	json_obj_get_float(const struct json_node *obj, const char *key,
+	    float def);
 int	json_obj_get_bool(const struct json_node *obj, const char *key, int def);
 
 /* Array accessors. */

@@ -37,6 +37,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <ctype.h>
+#include <float.h>
 #include <limits.h>
 #include <math.h>
 #include <stddef.h>
@@ -727,6 +728,22 @@ json_obj_get_num(const struct json_node *obj, const char *key, double def)
 	if (!isfinite(n->u.num))
 		return def;
 	return n->u.num;
+}
+
+/*
+ * A finite double outside the float range has no float value, and the
+ * conversion is undefined: saturate at FLT_MAX instead.
+ */
+float
+json_obj_get_float(const struct json_node *obj, const char *key, float def)
+{
+	double v = json_obj_get_num(obj, key, def);
+
+	if (v > FLT_MAX)
+		return FLT_MAX;
+	if (v < -FLT_MAX)
+		return -FLT_MAX;
+	return (float)v;
 }
 
 int
