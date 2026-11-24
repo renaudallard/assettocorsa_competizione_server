@@ -302,6 +302,17 @@ config_load(struct Server *s, const char *cfg_dir)
 	    "registerToLobby", s->register_to_lobby) == 1);
 	json_free(configuration);
 
+	/*
+	 * SMPR monitor caps: maxConnections / 4 (at least 2) overall and 2
+	 * per address unless settings.json says otherwise, clamped below
+	 * so they also hold without a settings.json.  0 monitors turns
+	 * observers off.
+	 */
+	s->max_monitors = s->max_connections / 4;
+	if (s->max_monitors < 2)
+		s->max_monitors = 2;
+	s->max_monitors_per_ip = 2;
+
 	settings = load_json(cfg_dir, "settings.json");
 	if (settings != NULL) {
 		utf8_copy(s->server_name, sizeof(s->server_name),
@@ -374,21 +385,10 @@ config_load(struct Server *s, const char *cfg_dir)
 		    (unsigned)s->preparation_locked);
 		s->max_car_slots = json_obj_get_int(settings,
 		    "maxCarSlots", 30);	/* exe absent-key default = ctor 30 */
-		{
-			int dflt_monitors = s->max_connections / 4;
-			if (dflt_monitors < 2)
-				dflt_monitors = 2;
-			s->max_monitors = json_obj_get_int(settings,
-			    "maxMonitors", dflt_monitors);
-			if (s->max_monitors < 0)
-				s->max_monitors = 0;
-			if (s->max_monitors > s->max_connections)
-				s->max_monitors = s->max_connections;
-			s->max_monitors_per_ip = json_obj_get_int(settings,
-			    "maxMonitorsPerIp", 2);
-			if (s->max_monitors_per_ip < 1)
-				s->max_monitors_per_ip = 1;
-		}
+		s->max_monitors = json_obj_get_int(settings,
+		    "maxMonitors", s->max_monitors);
+		s->max_monitors_per_ip = json_obj_get_int(settings,
+		    "maxMonitorsPerIp", s->max_monitors_per_ip);
 		/*
 		 * Kunos clamps maxCarSlots based on rating requirements
 		 * per FUN_1400214b0:55-66:
@@ -552,6 +552,12 @@ config_load(struct Server *s, const char *cfg_dir)
 		}
 		json_free(settings);
 	}
+	if (s->max_monitors < 0)
+		s->max_monitors = 0;
+	if (s->max_monitors > s->max_connections)
+		s->max_monitors = s->max_connections;
+	if (s->max_monitors_per_ip < 1)
+		s->max_monitors_per_ip = 1;
 
 	event = load_json(cfg_dir, "event.json");
 	if (event != NULL) {

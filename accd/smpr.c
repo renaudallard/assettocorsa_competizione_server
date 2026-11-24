@@ -248,7 +248,7 @@ smpr_handle_connect(struct Server *s, struct Conn *c,
 			    c->peer.sin_addr.s_addr)
 				from_ip++;
 		}
-		if (s->max_monitors > 0 && total >= s->max_monitors) {
+		if (total >= s->max_monitors) {
 			log_warn("SMPR conn %u: rejected, global cap %d "
 			    "reached", (unsigned)c->conn_id,
 			    s->max_monitors);
@@ -257,8 +257,7 @@ smpr_handle_connect(struct Server *s, struct Conn *c,
 			    "monitor cap reached");
 			return -1;
 		}
-		if (s->max_monitors_per_ip > 0 &&
-		    from_ip >= s->max_monitors_per_ip) {
+		if (from_ip >= s->max_monitors_per_ip) {
 			log_warn("SMPR conn %u: rejected, per-IP cap %d "
 			    "reached for %s", (unsigned)c->conn_id,
 			    s->max_monitors_per_ip,
