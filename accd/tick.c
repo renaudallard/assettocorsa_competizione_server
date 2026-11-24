@@ -168,7 +168,7 @@ build_percar_body(struct ByteBuf *bb, struct CarEntry *car,
 			 *   (exe FUN_1400420e0:73-79).
 			 */
 			sender_tick_seq = (s->latency_mode != 0)
-			    ? (uint16_t)(int)((double)sender->best_rtt_ms +
+			    ? (uint16_t)dbl_to_int((double)sender->best_rtt_ms +
 			    sender->drift_ms)
 			    : (uint16_t)sender->avg_rtt_ms;
 			break;
@@ -1365,8 +1365,8 @@ tick_run(struct Server *s)
 						    ? (double)c->best_rtt_ms
 						      - 2.0 * c->drift_ms
 						    : (double)c->avg_rtt_ms;
-						uint32_t rtt_arg = rtt_d > 0.0
-						    ? (uint32_t)rtt_d : 0;
+						uint32_t rtt_arg =
+						    dbl_to_u32(rtt_d);
 						if (wr_u8(&bb,
 						    SRV_LARGE_STATE_RESPONSE)
 						    == 0 &&

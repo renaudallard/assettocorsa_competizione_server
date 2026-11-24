@@ -141,4 +141,12 @@ int	wr_str_raw(struct ByteBuf *bb, const char *s);
  */
 void	utf8_copy(char *dst, size_t dstsz, const char *src);
 
+/*
+ * Convert a double to int / uint32_t, saturating at the type's limits
+ * instead of the undefined behaviour of an out-of-range cast.  NaN
+ * gives 0.
+ */
+int	dbl_to_int(double v);
+uint32_t dbl_to_u32(double v);
+
 #endif /* ACCD_PRIM_H */

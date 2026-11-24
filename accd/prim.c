@@ -33,6 +33,8 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include <limits.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
@@ -584,4 +586,26 @@ utf8_copy(char *dst, size_t dstsz, const char *src)
 	}
 	memcpy(dst, src, n);
 	dst[n] = '\0';
+}
+
+int
+dbl_to_int(double v)
+{
+	if (isnan(v))
+		return 0;
+	if (v >= (double)INT_MAX)
+		return INT_MAX;
+	if (v <= (double)INT_MIN)
+		return INT_MIN;
+	return (int)v;
+}
+
+uint32_t
+dbl_to_u32(double v)
+{
+	if (isnan(v) || v <= 0.0)
+		return 0;
+	if (v >= (double)UINT32_MAX)
+		return UINT32_MAX;
+	return (uint32_t)v;
 }

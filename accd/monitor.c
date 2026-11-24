@@ -395,7 +395,8 @@ build_leaderboard_entry(struct ByteBuf *bb, const struct Server *s,
 	 * when zero (FUN_14003b680). */
 	if (driving_conn >= 0 && s->conns[driving_conn] != NULL) {
 		const struct Conn *dc = s->conns[driving_conn];
-		int32_t ts = (int32_t)((double)dc->best_rtt_ms + dc->drift_ms);
+		int32_t ts = dbl_to_int((double)dc->best_rtt_ms +
+		    dc->drift_ms);
 		if (ts != 0 && pb_w_int32(bb, PB_LBE_RTT_SEQ, ts) < 0)
 			return -1;
 	}

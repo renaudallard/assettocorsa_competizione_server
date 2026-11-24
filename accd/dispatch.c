@@ -651,8 +651,7 @@ dispatch_udp(struct Server *s, const struct sockaddr_in *peer,
 				    ? (double)pc->best_rtt_ms -
 				      2.0 * pc->drift_ms
 				    : (double)pc->avg_rtt_ms;
-				uint32_t rtt_arg =
-				    rtt_d > 0.0 ? (uint32_t)rtt_d : 0;
+				uint32_t rtt_arg = dbl_to_u32(rtt_d);
 				if (wr_u8(&bb, SRV_LARGE_STATE_RESPONSE) == 0
 				    && write_session_mgr_state(&bb, s,
 					pong_client_ts, rtt_arg) == 0)
@@ -744,7 +743,7 @@ dispatch_udp(struct Server *s, const struct sockaddr_in *peer,
 		dst = server_find_conn(s, target_conn);
 		log_info("0x5e latency report: %u -> %u = %d ms (chat=%u)",
 		    source_conn, target_conn,
-		    isfinite(latency_ms) ? (int)latency_ms : 0,
+		    isfinite(latency_ms) ? dbl_to_int(latency_ms) : 0,
 		    (unsigned)enable_chat);
 		/*
 		 * Refuse the chat relay if the UDP source IP doesn't
@@ -774,7 +773,7 @@ dispatch_udp(struct Server *s, const struct sockaddr_in *peer,
 			}
 			snprintf(body_txt, sizeof(body_txt),
 			    "Latency error: %d ms",
-			    isfinite(latency_ms) ? (int)latency_ms : 0);
+			    isfinite(latency_ms) ? dbl_to_int(latency_ms) : 0);
 			/*
 			 * The exe (FUN_140027f80:504,526) stamps this chat
 			 * record with the server game clock (ms), not the
