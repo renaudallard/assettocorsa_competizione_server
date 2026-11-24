@@ -259,7 +259,9 @@
 ### Integration
 
 - **LAN discovery** — UDP 8999 broadcast response so clients on the
-  same network find the server automatically.
+  same network find the server automatically.  Replies are limited to
+  one per second per source IP and 16 per second overall, so the
+  responder cannot be used as a reflection amplifier.
 - **Public lobby registration** — `registerToLobby: 1` connects to
   the Kunos lobby backend so the server is listed in the in-game
   server browser.  Set `0` for direct-IP-only private servers.

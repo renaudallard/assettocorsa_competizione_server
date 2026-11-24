@@ -54,14 +54,17 @@
 #define LAN_RECV_BUF	2048
 
 /*
- * Per-source-IP rate limit on discovery replies.  The probe is 6 B
- * and the reply is ~140-270 B, so without throttling a single
- * source IP can leverage the server as a UDP-reflection amplifier
- * (~25-45x).  Cap to one reply per second per source IP via a
- * small LRU table; legitimate browsers probe once on open.
+ * Rate limit on discovery replies.  The probe is 6 B and the reply is
+ * ~140-270 B, so without throttling a single source IP can leverage
+ * the server as a UDP-reflection amplifier (~25-45x).  Cap to one
+ * reply per second per source IP via a small LRU table; legitimate
+ * browsers probe once on open.  Spoofed probes rotating over more
+ * sources than the table holds evict every entry before it is looked
+ * up again, so also cap the replies per second across all sources.
  */
 #define LAN_RATE_TABLE_SZ	16
 #define LAN_RATE_INTERVAL_MS	1000ull
+#define LAN_RATE_GLOBAL_MAX	16
 
 struct lan_rate_entry {
 	uint32_t	addr;		/* network byte order */
@@ -69,6 +72,8 @@ struct lan_rate_entry {
 };
 
 static struct lan_rate_entry lan_rate[LAN_RATE_TABLE_SZ];
+static uint64_t lan_window_ms;
+static unsigned int lan_window_replies;
 
 /*
  * Returns 1 if a reply to `addr` is allowed right now, 0 if it
@@ -79,12 +84,19 @@ lan_rate_allow(uint32_t addr, uint64_t now_ms)
 {
 	int i, oldest = 0;
 
+	if (now_ms - lan_window_ms >= LAN_RATE_INTERVAL_MS) {
+		lan_window_ms = now_ms;
+		lan_window_replies = 0;
+	}
+	if (lan_window_replies >= LAN_RATE_GLOBAL_MAX)
+		return 0;
 	for (i = 0; i < LAN_RATE_TABLE_SZ; i++) {
 		if (lan_rate[i].addr == addr) {
 			if (now_ms - lan_rate[i].last_reply_ms <
 			    LAN_RATE_INTERVAL_MS)
 				return 0;
 			lan_rate[i].last_reply_ms = now_ms;
+			lan_window_replies++;
 			return 1;
 		}
 		if (lan_rate[i].last_reply_ms <
@@ -93,6 +105,7 @@ lan_rate_allow(uint32_t addr, uint64_t now_ms)
 	}
 	lan_rate[oldest].addr = addr;
 	lan_rate[oldest].last_reply_ms = now_ms;
+	lan_window_replies++;
 	return 1;
 }
 
@@ -161,42 +174,41 @@ lan_handle(struct Server *s, int fd)
 	 */
 	rd_init(&r, buf, (size_t)n);
 	if (rd_u8(&r, &envelope) < 0) {
-		log_warn("lan: empty datagram from %s:%u",
+		log_debug("lan: empty datagram from %s:%u",
 		    inet_ntoa(from.sin_addr), ntohs(from.sin_port));
 		return;
 	}
 	if (envelope != 0xbf) {
-		log_warn("lan: unexpected envelope 0x%02x from %s:%u",
+		log_debug("lan: unexpected envelope 0x%02x from %s:%u",
 		    (unsigned)envelope, inet_ntoa(from.sin_addr),
 		    ntohs(from.sin_port));
 		return;
 	}
 	if (rd_u8(&r, &sub) < 0) {
-		log_warn("lan: short datagram (1 B) from %s:%u",
+		log_debug("lan: short datagram (1 B) from %s:%u",
 		    inet_ntoa(from.sin_addr), ntohs(from.sin_port));
 		return;
 	}
 	if (sub != ACP_LAN_DISCOVER) {
-		log_warn("lan: unexpected sub-opcode 0x%02x from %s:%u",
+		log_debug("lan: unexpected sub-opcode 0x%02x from %s:%u",
 		    (unsigned)sub, inet_ntoa(from.sin_addr),
 		    ntohs(from.sin_port));
 		return;
 	}
 	if (rd_u32(&r, &nonce) < 0) {
-		log_warn("lan: short probe from %s:%u",
+		log_debug("lan: short probe from %s:%u",
 		    inet_ntoa(from.sin_addr), ntohs(from.sin_port));
 		return;
 	}
-
-	log_info("lan: discovery probe from %s:%u nonce=0x%08x",
-	    inet_ntoa(from.sin_addr), ntohs(from.sin_port),
-	    (unsigned)nonce);
 
 	if (!lan_rate_allow(from.sin_addr.s_addr, (uint64_t)mono_ms())) {
 		log_debug("lan: rate-limited reply to %s",
 		    inet_ntoa(from.sin_addr));
 		return;
 	}
+	log_info("lan: discovery probe from %s:%u nonce=0x%08x",
+	    inet_ntoa(from.sin_addr), ntohs(from.sin_port),
+	    (unsigned)nonce);
 
 	clients = 0;
 	for (i = 0; i < ACC_MAX_CARS; i++)

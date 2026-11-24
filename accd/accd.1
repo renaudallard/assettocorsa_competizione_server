@@ -95,6 +95,8 @@ The server listens on UDP 8999 for client discovery probes when
 is set (the default).
 The ACC client sends a discovery probe to this port before connecting,
 even for remote servers.
+Replies are limited to one per second per source address and 16 per
+second overall.
 Ensure TCP 9232, UDP 9231, and UDP 8999 are all open in the firewall.
 .It Pa settings.json
 Server identity, access control, and policy toggles.
