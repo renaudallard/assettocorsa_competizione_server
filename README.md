@@ -416,7 +416,8 @@ tools (never routed off loopback).  `0` disables it.
 `maxConnections` is also the **upper bound on the advertised slot
 count** — see [How many car slots can the server advertise?](#how-many-car-slots-can-the-server-advertise).
 If you've configured `maxCarSlots: 30` but `maxConnections: 24`,
-the server browser will show 24, not 30.
+the server browser will show 24, not 30.  A `maxConnections` below 1
+falls back to the default 30, and one above 64 is clamped to 64.
 
 SMPR monitors take their TCP connection from the same `maxConnections`
 pool as drivers, while drivers alone are capped by `maxCarSlots`.  To

@@ -209,6 +209,9 @@ load_json(const char *cfg_dir, const char *name)
 	return root;
 }
 
+/* exe ctor default; ACC_MAX_CARS is the array bound. */
+#define CFG_DEFAULT_MAX_CONNECTIONS	30
+
 int
 config_load(struct Server *s, const char *cfg_dir)
 {
@@ -217,7 +220,7 @@ config_load(struct Server *s, const char *cfg_dir)
 	/* defaults */
 	s->tcp_port = 9232;
 	s->udp_port = 9231;
-	s->max_connections = 30;	/* exe ctor default; ACC_MAX_CARS is the array bound */
+	s->max_connections = CFG_DEFAULT_MAX_CONNECTIONS;
 	s->max_car_slots = 30;		/* exe ServerSettings ctor default (FUN_14000de10 +0xbd) */
 	s->lan_discovery = 1;
 	s->password[0] = '\0';
@@ -263,6 +266,20 @@ config_load(struct Server *s, const char *cfg_dir)
 	}
 	s->max_connections = json_obj_get_int(configuration,
 	    "maxConnections", s->max_connections);
+	/*
+	 * Settle the connection cap before anything derives from it: the
+	 * car slot and monitor caps below must see the value accd runs
+	 * with, not the raw one.
+	 */
+	if (s->max_connections < 1) {
+		log_warn("maxConnections %d is invalid, using %d",
+		    s->max_connections, CFG_DEFAULT_MAX_CONNECTIONS);
+		s->max_connections = CFG_DEFAULT_MAX_CONNECTIONS;
+	} else if (s->max_connections > ACC_MAX_CARS) {
+		log_warn("maxConnections %d exceeds the %d-slot build limit, "
+		    "clamping", s->max_connections, ACC_MAX_CARS);
+		s->max_connections = ACC_MAX_CARS;
+	}
 	s->lan_discovery = json_obj_get_int(configuration,
 	    "lanDiscovery", s->lan_discovery);
 	s->stats_udp_port = json_obj_get_int(configuration,
@@ -489,15 +506,12 @@ config_load(struct Server *s, const char *cfg_dir)
 		 * every server kind, before the public-MP rating clamp.
 		 */
 		{
-			int eff_conn = s->max_connections < 1
-			    ? 1 : s->max_connections;
-
-			if (eff_conn < s->max_car_slots) {
+			if (s->max_connections < s->max_car_slots) {
 				log_warn("maxConnections %d is smaller than "
 				    "maxCarSlots %d, reducing car slots to %d",
 				    s->max_connections, s->max_car_slots,
-				    eff_conn);
-				s->max_car_slots = eff_conn;
+				    s->max_connections);
+				s->max_car_slots = s->max_connections;
 			}
 		}
 		/*
@@ -1030,14 +1044,6 @@ config_load(struct Server *s, const char *cfg_dir)
 				    wr->abort_after_ms);
 			json_free(wrules);
 		}
-	}
-
-	if (s->max_connections < 1 || s->max_connections > ACC_MAX_CARS) {
-		if (s->max_connections > ACC_MAX_CARS)
-			log_warn("maxConnections %d exceeds the %d-slot "
-			    "build limit, clamping", s->max_connections,
-			    ACC_MAX_CARS);
-		s->max_connections = ACC_MAX_CARS;
 	}
 
 	/*
