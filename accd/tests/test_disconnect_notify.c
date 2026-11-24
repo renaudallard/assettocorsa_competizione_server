@@ -77,6 +77,7 @@ check(const char *what, enum conn_state state, int accepted, int notify)
 
 	conn_drop(s, watcher);
 	close(sv[1]);
+	server_free(s);
 	free(s);
 }
 

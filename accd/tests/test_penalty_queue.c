@@ -41,6 +41,7 @@ main(void)
 	for (i = 0; i < q->count; i++)
 		if (q->slots[i].kind == PEN_DT && !q->slots[i].served)
 			live_dt = 1;
+	server_free(s);
 	free(s);
 	if (!live_dt) {
 		fprintf(stderr, "FAIL: a full queue evicted the live DT\n");

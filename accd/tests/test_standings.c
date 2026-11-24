@@ -72,6 +72,7 @@ check_timed(uint8_t type, const char *stype)
 	    "slower connected car not second", stype);
 	expect(s->cars[2].race.position == 0,
 	    "departed car without a lap kept a position", stype);
+	server_free(s);
 	free(s);
 }
 
@@ -91,6 +92,7 @@ check_race(void)
 	expect(s->cars[1].race.position == 1 &&
 	    s->cars[0].race.position == 2,
 	    "departed car a lap ahead not ranked first", "race");
+	server_free(s);
 	free(s);
 }
 

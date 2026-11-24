@@ -82,6 +82,7 @@ check(uint8_t type, const char *stype, int in_pit)
 		expect(!s->session.overtime_hold,
 		    "hold kept after the lap finished", stype);
 	}
+	server_free(s);
 	free(s);
 }
 

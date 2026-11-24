@@ -138,6 +138,7 @@ check_finish_order(void)
 	    "no postRaceSeconds after every car finished");
 	conn_drop(s, leader);
 	conn_drop(s, lapped);
+	server_free(s);
 	free(s);
 }
 
@@ -168,6 +169,7 @@ check_deadline(void)
 	    "no postRaceSeconds after the deadline");
 	conn_drop(s, leader);
 	conn_drop(s, other);
+	server_free(s);
 	free(s);
 }
 
@@ -191,6 +193,7 @@ check_departed_finisher(void)
 	    s->cars[0].race.race_end_short_circuit,
 	    "departed finisher escaped the mandatory pit penalty");
 	conn_drop(s, other);
+	server_free(s);
 	free(s);
 }
 

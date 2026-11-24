@@ -117,6 +117,7 @@ check(uint8_t type, const char *stype)
 	    "finished car on track held the session open", stype);
 
 	conn_drop(s, a);
+	server_free(s);
 	free(s);
 }
 
