@@ -39,6 +39,33 @@
 
 int g_debug;
 
+/* Longest message kept per line; the rest is cut. */
+#define LOG_LINE_MAX	4096
+
+/*
+ * Write one formatted message followed by a newline.  Messages carry
+ * names and chat from peers, so control characters other than tab
+ * become '?': a newline in a driver name must not start a forged log
+ * line for whatever parses these logs.
+ */
+static void
+vlog_line(FILE *fp, const char *fmt, va_list ap)
+{
+	char line[LOG_LINE_MAX];
+	size_t i;
+
+	if (vsnprintf(line, sizeof(line), fmt, ap) < 0)
+		line[0] = '\0';
+	for (i = 0; line[i] != '\0'; i++) {
+		unsigned char c = (unsigned char)line[i];
+
+		if ((c < 0x20 && c != '\t') || c == 0x7f)
+			line[i] = '?';
+	}
+	fputs(line, fp);
+	fputc('\n', fp);
+}
+
 static void
 vlog_with_tag(const char *tag, const char *fmt, va_list ap)
 {
@@ -51,8 +78,7 @@ vlog_with_tag(const char *tag, const char *fmt, va_list ap)
 	strftime(tbuf, sizeof(tbuf), "%Y-%m-%d %H:%M:%S", &tm);
 	fprintf(stderr, "%s.%03ld %s ", tbuf,
 	    (long)(ts.tv_nsec / 1000000), tag);
-	vfprintf(stderr, fmt, ap);
-	fputc('\n', stderr);
+	vlog_line(stderr, fmt, ap);
 }
 
 void
@@ -111,8 +137,7 @@ log_kunos(const char *fmt, ...)
 	va_list ap;
 
 	va_start(ap, fmt);
-	vfprintf(stdout, fmt, ap);
-	fputc('\n', stdout);
+	vlog_line(stdout, fmt, ap);
 	va_end(ap);
 	fflush(stdout);
 }
