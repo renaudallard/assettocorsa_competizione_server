@@ -2197,6 +2197,59 @@ car_in_group(const char *group, uint8_t model)
 }
 
 /*
+ * Mid-race / late-qualy / locked-prep gate (FUN_140025690 bVar46/bVar3/
+ * bVar4 paths).  A driver new to the server is rejected with 0x0c code
+ * 12 under any of:
+ *
+ *   (a) unsafeRejoin=0 and an active race is in progress
+ *       (phase FORMATION..OVERTIME, session_type==10);
+ *   (b) the qualy session is over and its results are out
+ *       (PHASE_COMPLETED, the exe's late-qualy path using
+ *       param_1[0x14180]);
+ *   (c) the operator set preparation_locked via /lockprep and the
+ *       current session is still in FORMATION.
+ *
+ * Returns 1 and logs when the join is locked out, 0 otherwise.
+ */
+static int
+join_locked(const struct Server *s, const char *steam)
+{
+	uint8_t sidx, stype;
+	const char *why = NULL;
+
+	if (s->session_count == 0)
+		return 0;
+	sidx = s->session.session_index < s->session_count
+	    ? s->session.session_index : 0;
+	stype = s->sessions[sidx].session_type;
+	if (!s->unsafe_rejoin && stype == 10 &&
+	    s->session.phase >= PHASE_FORMATION &&
+	    s->session.phase <= PHASE_OVERTIME)
+		why = "unsafeRejoin=0 and race in progress";
+	else if (stype == 4 && s->session.phase == PHASE_COMPLETED)
+		/*
+		 * "Late qualy" in the exe (FUN_140025690 bVar46 path) fires
+		 * when session_type==4 AND server+0x14180 > 0.0.  That field
+		 * is the post-session aftercare deadline, written in
+		 * FUN_14002f710 right after the 0x3e results broadcast and
+		 * cleared when the exe advances to the next session.  Our
+		 * PHASE_COMPLETED window matches that deadline exactly:
+		 * results written, waiting on ts[6] aftercare before
+		 * PHASE_ADVANCE.
+		 */
+		why = "late qualy (results broadcast, awaiting aftercare)";
+	else if (s->preparation_locked && stype == 10 &&
+	    s->session.phase == PHASE_FORMATION)
+		why = "locked preparation phase";
+	if (why == NULL)
+		return 0;
+	log_info("Rejected driver %s, this server does not accept "
+	    "connections during %s (phase %s)", steam, why,
+	    session_phase_name(s->session.phase));
+	return 1;
+}
+
+/*
  * Send a 0x0b accept response with the welcome trailer.
  * Header: u8(0x0b) + u16(udp_port) + u8(0x12) +
  * u16(conn_id) + u32(car_id).
@@ -2703,7 +2756,7 @@ handshake_handle(struct Server *s, struct Conn *c,
 		 * drivers can always rejoin.
 		 */
 		{
-			int reconnect_slot = -1;
+			int reconnect_slot = -1, first_join = 0;
 
 			if (steam_buf[0] != '\0') {
 				int j;
@@ -2814,6 +2867,9 @@ handshake_handle(struct Server *s, struct Conn *c,
 						    steam_buf);
 						matched_dj = dj;
 						reconnect_slot = k;
+						/* An entry nobody drove yet. */
+						first_join = ec->entry_item &&
+						    ec->left_ms == 0;
 						break;
 					}
 				}
@@ -2846,6 +2902,20 @@ handshake_handle(struct Server *s, struct Conn *c,
 					free(steam); free(team);
 					goto reply;
 				}
+				/*
+				 * An entry list slot nobody has driven yet
+				 * keeps its entry, but this is the driver's
+				 * first join, not a reconnect: the exe only
+				 * recognises a reconnect from a past join, so
+				 * the session gate still applies.
+				 */
+				if (first_join && join_locked(s, steam_buf)) {
+					reason = REJECT_BAD_SESSION;
+					reject_sub = 1;
+					free(first); free(last); free(sname);
+					free(steam); free(team);
+					goto reply;
+				}
 				c->car_id = reconnect_slot;
 				is_reconnect = 1;
 				log_info("Recognized reconnect: carId %u "
@@ -2858,70 +2928,19 @@ handshake_handle(struct Server *s, struct Conn *c,
 		}
 
 		/*
-		 * Mid-race / late-qualy / locked-prep gate
-		 * (FUN_140025690 bVar46/bVar3/bVar4 paths).  Fresh 0x09
-		 * handshakes past the reconnect shortcut are rejected with
-		 * 0x0c code 12 under any of:
-		 *
-		 *   (a) unsafeRejoin=0 and an active race is in progress
-		 *       (phase FORMATION..OVERTIME, session_type==10);
-		 *   (b) the qualy session is in OVERTIME — the grid is
-		 *       already locking and new drivers would corrupt the
-		 *       finishing order (exe's late-qualy path using
-		 *       param_1[0x14180]);
-		 *   (c) the operator set preparation_locked via /lockprep
-		 *       and the current session is still in FORMATION.
-		 *
-		 * Reconnects skip all three via post_slot_assignment.
+		 * Fresh 0x09 handshakes past the reconnect shortcut face
+		 * the mid-race / late-qualy / locked-prep gate.  Mid-race
+		 * etc. emits sub=1 (exe FUN_140025690:835 ->
+		 * FUN_14002db30(0xc, 1, ...)).  The CP-server-not-Free-
+		 * Practice BAD_SESSION above keeps sub=0, matching
+		 * FUN_14002db30(0xc, 0, ...).
 		 */
-		if (s->session_count > 0) {
-			uint8_t sidx = s->session.session_index < s->session_count
-			    ? s->session.session_index : 0;
-			uint8_t stype = s->sessions[sidx].session_type;
-			const char *why = NULL;
-
-			if (!s->unsafe_rejoin && stype == 10 &&
-			    s->session.phase >= PHASE_FORMATION &&
-			    s->session.phase <= PHASE_OVERTIME)
-				why = "unsafeRejoin=0 and race in progress";
-			else if (stype == 4 &&
-			    s->session.phase == PHASE_COMPLETED)
-				/*
-				 * "Late qualy" in the exe (FUN_140025690
-				 * bVar46 path) fires when session_type==4
-				 * AND server+0x14180 > 0.0.  That field is
-				 * the post-session aftercare deadline,
-				 * written in FUN_14002f710 right after the
-				 * 0x3e results broadcast and cleared when
-				 * the exe advances to the next session.
-				 * Our PHASE_COMPLETED window matches that
-				 * deadline exactly: results written, waiting
-				 * on ts[6] aftercare before PHASE_ADVANCE.
-				 */
-				why = "late qualy (results broadcast, "
-				    "awaiting aftercare)";
-			else if (s->preparation_locked && stype == 10 &&
-			    s->session.phase == PHASE_FORMATION)
-				why = "locked preparation phase";
-
-			if (why != NULL) {
-				log_info("Rejected driver %s, this server "
-				    "does not accept connections during "
-				    "%s (phase %s)", steam_buf, why,
-				    session_phase_name(s->session.phase));
-				reason = REJECT_BAD_SESSION;
-				/*
-				 * Mid-race / late-qualy / locked-prep emits
-				 * sub=1 (exe FUN_140025690:835 ->
-				 * FUN_14002db30(0xc, 1, ...)).  The CP-server-
-				 * not-Free-Practice BAD_SESSION above keeps
-				 * sub=0, matching FUN_14002db30(0xc, 0, ...).
-				 */
-				reject_sub = 1;
-				free(first); free(last); free(sname);
-				free(steam); free(team);
-				goto reply;
-			}
+		if (join_locked(s, steam_buf)) {
+			reason = REJECT_BAD_SESSION;
+			reject_sub = 1;
+			free(first); free(last); free(sname);
+			free(steam); free(team);
+			goto reply;
 		}
 
 		/*

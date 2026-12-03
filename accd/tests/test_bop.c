@@ -4,7 +4,8 @@
  * sum is clamped. A rejoin starts again from the entrylist values, so
  * the lines never add up twice and an admin /ballast or /restrictor
  * lasts only until the car rejoins. /manual entrylist saves the
- * entrylist values, not the live ones.
+ * entrylist values, not the live ones. A listed driver's first join
+ * still faces the race lock.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -128,10 +129,10 @@ reap(struct Server *s)
 
 /*
  * Send a real client format 0x09 for this driver and car model and
- * return the accepted connection.
+ * return the accepted connection, or NULL when it was rejected.
  */
 static struct Conn *
-join(struct Server *s, const char *steam, uint8_t model, int32_t rnum,
+try_join(struct Server *s, const char *steam, uint8_t model, int32_t rnum,
     int *peer_fd)
 {
 	struct sockaddr_in peer;
@@ -191,10 +192,24 @@ join(struct Server *s, const char *steam, uint8_t model, int32_t rnum,
 	drain(sv[1]);
 	reap(s);
 	if (c->state != CONN_AUTH || c->car_id < 0) {
+		conn_drop(s, c);
+		close(sv[1]);
+		return NULL;
+	}
+	*peer_fd = sv[1];
+	return c;
+}
+
+static struct Conn *
+join(struct Server *s, const char *steam, uint8_t model, int32_t rnum,
+    int *peer_fd)
+{
+	struct Conn *c;
+
+	if ((c = try_join(s, steam, model, rnum, peer_fd)) == NULL) {
 		fprintf(stderr, "FAIL: %s was not accepted\n", steam);
 		exit(1);
 	}
-	*peer_fd = sv[1];
 	return c;
 }
 
@@ -375,6 +390,36 @@ open_server(void)
 	free(s);
 }
 
+/*
+ * A listed driver who has not joined yet is new to a race in progress:
+ * the race lock rejects them, but lets them back once they have driven.
+ */
+static void
+race_locked_entry(void)
+{
+	struct Server *s = new_server();
+	struct Conn *c;
+	int p;
+
+	write_cfg("entrylist.json", entrylist);
+	if (entrylist_load(s, dir) != 4)
+		fail("entrylist.json did not load");
+	s->sessions[0].session_type = 10;
+	s->session.phase = PHASE_FORMATION;
+	if (try_join(s, "S100", 35, 0, &p) != NULL)
+		fail("first join of a listed driver passed the race lock");
+	s->session.phase = PHASE_WAITING;
+	c = join(s, "S100", 35, 0, &p);
+	leave(s, c, p);
+	s->session.phase = PHASE_FORMATION;
+	if ((c = try_join(s, "S100", 35, 0, &p)) == NULL)
+		fail("listed driver could not rejoin the race");
+	else
+		leave(s, c, p);
+	server_free(s);
+	free(s);
+}
+
 static void
 duplicate_race_number(void)
 {
@@ -416,6 +461,7 @@ main(void)
 	}
 	entrylist_server();
 	open_server();
+	race_locked_entry();
 	duplicate_race_number();
 	cleanup();
 	if (failed)
