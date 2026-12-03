@@ -502,34 +502,30 @@ entry_in_use(const struct Server *s, int i)
 }
 
 /*
- * 0-based grid position to dump for slot i: its finishing position
- * when asked for and it has one, else its entry value.
- */
-static int
-slot_grid_position(const struct CarEntry *car, int finish)
-{
-	if (finish && car->race.position >= 1)
-		return car->race.position - 1;
-	return car->default_grid_position;
-}
-
-/*
- * Grid position of the entry held by slot i.  Each driver of a team
- * has a slot and a car of their own, whether still on the server or
- * not, so take the best position any of them reached.
+ * 0-based grid position of the entry held by slot i, or -1.  Each
+ * driver of a team has a slot and a car of their own, whether still on
+ * the server or not, so take the best of them.  With finish set, the
+ * best finishing position wins and the entry value is only used when
+ * no car of the entry has one: a teammate who never raced must not
+ * hand the entry their configured grid slot.
  */
 static int
 entry_grid_position(const struct Server *s, int i, int finish)
 {
-	int j, g, best = slot_grid_position(&s->cars[i], finish);
+	const struct CarEntry *car;
+	int pass, j, g, best = -1;
 
-	if (s->cars[i].team_entry_id != i)
-		return best;
-	for (j = 0; j < ACC_MAX_CARS; j++) {
-		g = slot_grid_position(&s->cars[j], finish);
-		if (j != i && s->cars[j].team_entry_id == i && g >= 0 &&
-		    (best < 0 || g < best))
-			best = g;
+	for (pass = finish ? 0 : 1; pass < 2 && best < 0; pass++) {
+		for (j = 0; j < ACC_MAX_CARS; j++) {
+			car = &s->cars[j];
+			if (j != i && (s->cars[i].team_entry_id != i ||
+			    car->team_entry_id != i))
+				continue;
+			g = pass == 0 ? car->race.position - 1
+			    : car->default_grid_position;
+			if (g >= 0 && (best < 0 || g < best))
+				best = g;
+		}
 	}
 	return best;
 }
