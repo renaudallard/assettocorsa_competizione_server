@@ -21,23 +21,21 @@ the same order on both sides.
 
 import argparse
 import struct
-import sys
 from collections import defaultdict
-
 
 # Minimal pcap reader — we only need the raw IPv4/TCP bytes plus
 # timestamps.
 
 PCAP_GLOBAL_HDR = struct.Struct("<IHHiIII")  # 24 B
-PCAP_REC_HDR = struct.Struct("<IIII")        # 16 B
+PCAP_REC_HDR = struct.Struct("<IIII")  # 16 B
 
 
 def read_pcap(path):
     """Yield (ts_us, data) per packet."""
     with open(path, "rb") as f:
         ghdr = f.read(PCAP_GLOBAL_HDR.size)
-        magic, vmaj, vmin, _, _, snaplen, linktype = PCAP_GLOBAL_HDR.unpack(ghdr)
-        if magic != 0xa1b2c3d4:
+        magic, _, _, _, _, _, linktype = PCAP_GLOBAL_HDR.unpack(ghdr)
+        if magic != 0xA1B2C3D4:
             raise ValueError(f"not a pcap (magic={magic:#x})")
         if linktype not in (0, 1):
             raise ValueError(f"unsupported linktype {linktype}")
@@ -65,7 +63,7 @@ def parse_ipv4_tcp(pkt):
         return None
     if (pkt[0] >> 4) != 4:
         return None
-    ihl = (pkt[0] & 0x0f) * 4
+    ihl = (pkt[0] & 0x0F) * 4
     if pkt[9] != 6:  # TCP
         return None
     if len(pkt) < ihl + 20:
@@ -82,7 +80,9 @@ def parse_ipv4_tcp(pkt):
 def reassemble_server_tx(pcap_path, server_port):
     """Reassemble TCP bytes flowing FROM server_port (server -> client).
     Returns (start_ts_us, payload_bytes, [(byte_offset, ts_us)])."""
-    streams = defaultdict(dict)  # (server_ip, server_port, client_ip, client_port) -> {seq: (payload, ts)}
+    streams = defaultdict(
+        dict
+    )  # (server_ip, server_port, client_ip, client_port) -> {seq: (payload, ts)}
     first_ts = None
     init_seq = {}
     for ts, pkt in read_pcap(pcap_path):
@@ -101,12 +101,12 @@ def reassemble_server_tx(pcap_path, server_port):
     # Reassemble per stream by sorted seq, then concat all streams in
     # connection order (we expect only one).
     out_payload = b""
-    out_marks = []   # list of (byte_offset, ts_us)
+    out_marks = []  # list of (byte_offset, ts_us)
     for key, segs in streams.items():
         base = init_seq[key]
         # Sort by seq (handle wrap by treating all as relative to base)
         running = base
-        for seq in sorted(segs.keys(), key=lambda s: (s - base) & 0xffffffff):
+        for seq in sorted(segs.keys(), key=lambda s: (s - base) & 0xFFFFFFFF):
             payload, ts = segs[seq]
             if seq != running:
                 # Gap.  Fill small gaps (< 64 KiB) with zeros so the
@@ -119,7 +119,7 @@ def reassemble_server_tx(pcap_path, server_port):
                 # version dropped the >= 1024 case through to the
                 # body append WITHOUT updating `running`, which
                 # silently corrupted every downstream offset.
-                gap = (seq - running) & 0xffffffff
+                gap = (seq - running) & 0xFFFFFFFF
                 if gap > 0 and gap < 65536:
                     out_payload += b"\x00" * gap
                 # In either branch, resync `running` to `seq` before
@@ -127,7 +127,7 @@ def reassemble_server_tx(pcap_path, server_port):
                 running = seq
             out_marks.append((len(out_payload), ts))
             out_payload += payload
-            running = (seq + len(payload)) & 0xffffffff
+            running = (seq + len(payload)) & 0xFFFFFFFF
     return first_ts, out_payload, out_marks
 
 
@@ -135,16 +135,16 @@ def walk_acc_frames(buf):
     """Yield (start_off, length, body_bytes) for each ACC-framed message."""
     i = 0
     while i + 2 <= len(buf):
-        ln = buf[i] | (buf[i+1] << 8)
+        ln = buf[i] | (buf[i + 1] << 8)
         i += 2
-        if ln == 0xffff:
+        if ln == 0xFFFF:
             if i + 4 > len(buf):
                 break
-            ln = buf[i] | (buf[i+1] << 8) | (buf[i+2] << 16) | (buf[i+3] << 24)
+            ln = buf[i] | (buf[i + 1] << 8) | (buf[i + 2] << 16) | (buf[i + 3] << 24)
             i += 4
         if ln == 0 or i + ln > len(buf):
             break
-        body = buf[i:i+ln]
+        body = buf[i : i + ln]
         yield i - 2, ln, body
         i += ln
 
@@ -173,7 +173,7 @@ def index_frames(payload, marks):
             continue
         msg_id = body[0]
         ts = offset_to_ts(off, marks) - base_ts
-        if msg_id == 0x0b and not seen_welcome:
+        if msg_id == 0x0B and not seen_welcome:
             seen_welcome = True
             out.append((ts, off, msg_id, body, True))  # mark welcome
             continue
@@ -184,9 +184,9 @@ def index_frames(payload, marks):
 def hexdump(b, prefix="    "):
     lines = []
     for i in range(0, len(b), 16):
-        chunk = b[i:i+16]
+        chunk = b[i : i + 16]
         h = " ".join(f"{x:02x}" for x in chunk)
-        ascii_ = "".join(chr(x) if 0x20 <= x < 0x7f else "." for x in chunk)
+        ascii_ = "".join(chr(x) if 0x20 <= x < 0x7F else "." for x in chunk)
         lines.append(f"{prefix}{i:04x}  {h:<48}  {ascii_}")
     return "\n".join(lines)
 
@@ -200,13 +200,13 @@ def main():
     args = ap.parse_args()
 
     print(f"=== Reassembling {args.accd} (server port {args.accd_port}) ===")
-    a_first, a_buf, a_marks = reassemble_server_tx(args.accd, args.accd_port)
+    _, a_buf, a_marks = reassemble_server_tx(args.accd, args.accd_port)
     print(f"  payload bytes: {len(a_buf)}")
     a_idx = index_frames(a_buf, a_marks)
     print(f"  frames: {len(a_idx)}")
 
     print(f"=== Reassembling {args.kunos} (server port {args.kunos_port}) ===")
-    k_first, k_buf, k_marks = reassemble_server_tx(args.kunos, args.kunos_port)
+    _, k_buf, k_marks = reassemble_server_tx(args.kunos, args.kunos_port)
     print(f"  payload bytes: {len(k_buf)}")
     k_idx = index_frames(k_buf, k_marks)
     print(f"  frames: {len(k_idx)}")
@@ -220,29 +220,29 @@ def main():
         k_by[mid].append((ts, body, is_welcome))
 
     all_ids = sorted(set(a_by.keys()) | set(k_by.keys()))
-    print(f"\n=== Frame counts per msg id ===")
+    print("\n=== Frame counts per msg id ===")
     print(f"{'id':>4}  {'accd':>6}  {'kunos':>6}  {'name':>20}")
     name_map = {
-        0x0b: "ACP_SERVER_RESP",
+        0x0B: "ACP_SERVER_RESP",
         0x14: "ACP_PING",
         0x28: "ACP_STATE",
-        0x2b: "ACP_CHAT",
+        0x2B: "ACP_CHAT",
         0x36: "ACP_LEADERBOARD",
         0x37: "ACP_WEATHER",
-        0x3a: "ACP_CAR_LOC",
-        0x3b: "ACP_SECTOR_RELAY",
-        0x3c: "ACP_GRID_RELAY",
-        0x3f: "ACP_DRIVERINFO",
+        0x3A: "ACP_CAR_LOC",
+        0x3B: "ACP_SECTOR_RELAY",
+        0x3C: "ACP_GRID_RELAY",
+        0x3F: "ACP_DRIVERINFO",
         0x40: "ACP_WEATHER_RESET",
         0x41: "ACP_PENALTY_RELAY",
         0x42: "ACP_PEN_PENDING",
         0x44: "ACP_DAMAGE_RELAY",
         0x46: "ACP_DIRT_RELAY",
-        0x4e: "ACP_SESSION_PHASE",
+        0x4E: "ACP_SESSION_PHASE",
         0x53: "ACP_PIT_LANE_TIME",
         0x55: "ACP_GARAGE",
         0x56: "ACP_GARAGE_HISTORY",
-        0x5b: "ACP_RACE_RESULT",
+        0x5B: "ACP_RACE_RESULT",
     }
     for mid in all_ids:
         a = len(a_by.get(mid, []))
@@ -251,20 +251,20 @@ def main():
         print(f"{mid:#04x}  {a:6d}  {k:6d}  {name_map.get(mid, ''):>20}{flag}")
 
     # Penalty-relevant: 0x36 (leaderboard), 0x2b (chat), 0x41 (relay)
-    print(f"\n=== 0x41 ACP_REPORT_PENALTY relays ===")
+    print("\n=== 0x41 ACP_REPORT_PENALTY relays ===")
     for label, frames in (("accd", a_by.get(0x41, [])), ("kunos", k_by.get(0x41, []))):
         print(f"  {label}: {len(frames)} frames")
         for ts, body, _ in frames:
-            print(f"    ts={ts/1e6:7.3f}s  len={len(body):3d}  {body.hex()}")
+            print(f"    ts={ts / 1e6:7.3f}s  len={len(body):3d}  {body.hex()}")
 
-    print(f"\n=== 0x2b ACP_CHAT ===")
-    for label, frames in (("accd", a_by.get(0x2b, [])), ("kunos", k_by.get(0x2b, []))):
+    print("\n=== 0x2b ACP_CHAT ===")
+    for label, frames in (("accd", a_by.get(0x2B, [])), ("kunos", k_by.get(0x2B, []))):
         print(f"  {label}: {len(frames)} frames")
         for ts, body, _ in frames:
-            print(f"    ts={ts/1e6:7.3f}s  len={len(body):3d}  {body.hex()}")
+            print(f"    ts={ts / 1e6:7.3f}s  len={len(body):3d}  {body.hex()}")
 
     # 0x36 byte-comparison over time.
-    print(f"\n=== 0x36 ACP_LEADERBOARD (per-emit length) ===")
+    print("\n=== 0x36 ACP_LEADERBOARD (per-emit length) ===")
     a_lb = a_by.get(0x36, [])
     k_lb = k_by.get(0x36, [])
     print(f"  accd  : {len(a_lb)} frames; lengths: {[len(b) for _, b, _ in a_lb]}")
@@ -274,7 +274,7 @@ def main():
     if a_lb and k_lb:
         a_last = a_lb[-1][1]
         k_last = k_lb[-1][1]
-        print(f"\n=== Last 0x36 hex (penalty likely here) ===")
+        print("\n=== Last 0x36 hex (penalty likely here) ===")
         print(f"--- accd  ({len(a_last)} B) ---")
         print(hexdump(a_last))
         print(f"--- kunos ({len(k_last)} B) ---")
@@ -284,13 +284,19 @@ def main():
     if a_lb and k_lb:
         a_first_f = a_lb[0][1]
         k_first_f = k_lb[0][1]
-        print(f"\n=== First 0x36 hex (no penalty yet) ===")
+        print("\n=== First 0x36 hex (no penalty yet) ===")
         if a_first_f == k_first_f:
             print(f"  accd and kunos identical ({len(a_first_f)} B)")
         else:
             # Mark first byte that differs
-            diff_at = next((i for i in range(min(len(a_first_f), len(k_first_f)))
-                            if a_first_f[i] != k_first_f[i]), None)
+            diff_at = next(
+                (
+                    i
+                    for i in range(min(len(a_first_f), len(k_first_f)))
+                    if a_first_f[i] != k_first_f[i]
+                ),
+                None,
+            )
             if diff_at is None:
                 diff_at = min(len(a_first_f), len(k_first_f))
             print(f"  first diff at offset 0x{diff_at:x}")

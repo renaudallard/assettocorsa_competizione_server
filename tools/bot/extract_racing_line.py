@@ -46,11 +46,13 @@ import os
 import struct
 import sys
 
-from scapy.all import rdpcap, UDP, Raw
+from scapy.layers.inet import UDP
+from scapy.packet import Raw
+from scapy.utils import rdpcap
 
 
 def parse_0x1e(payload):
-    if len(payload) != 68 or payload[0] != 0x1e:
+    if len(payload) != 68 or payload[0] != 0x1E:
         return None
     # Layout (matches accd handlers.c h_udp_car_update):
     #   u8  msg
@@ -72,17 +74,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pcap")
     ap.add_argument("out_dir")
-    ap.add_argument("--car", type=int, default=None,
-                    help="only emit this target_car_id")
-    ap.add_argument("--step", type=float, default=0.005,
-                    help="norm_pos sampling step (default 0.005 = 200 wp)")
+    ap.add_argument(
+        "--car", type=int, default=None, help="only emit this target_car_id"
+    )
+    ap.add_argument(
+        "--step",
+        type=float,
+        default=0.005,
+        help="norm_pos sampling step (default 0.005 = 200 wp)",
+    )
     args = ap.parse_args()
 
     if not os.path.isdir(args.out_dir):
         os.makedirs(args.out_dir)
 
     import math
-    samples = {}        # car_id -> {bucket: (u, x, y, z, speed)}
+
+    samples = {}  # car_id -> {bucket: (u, x, y, z, speed)}
     p = rdpcap(args.pcap)
     print(f"loaded {len(p)} packets", file=sys.stderr)
 
@@ -113,26 +121,23 @@ def main():
         ordered = [by_bucket[b] for b in sorted(by_bucket)]
         length = 0.0
         for i in range(1, len(ordered)):
-            ux, x0, y0, z0, _ = ordered[i - 1]
-            ux2, x1, y1, z1, _ = ordered[i]
-            length += math.sqrt(
-                (x1 - x0) ** 2 + (y1 - y0) ** 2 + (z1 - z0) ** 2)
+            _, x0, y0, z0, _ = ordered[i - 1]
+            _, x1, y1, z1, _ = ordered[i]
+            length += math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2 + (z1 - z0) ** 2)
         # Close the loop back to the first waypoint.
         if len(ordered) > 1:
             x0, y0, z0 = ordered[-1][1:4]
             x1, y1, z1 = ordered[0][1:4]
-            length += math.sqrt(
-                (x1 - x0) ** 2 + (y1 - y0) ** 2 + (z1 - z0) ** 2)
+            length += math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2 + (z1 - z0) ** 2)
 
         path = os.path.join(args.out_dir, f"car_{car:04d}.csv")
         with open(path, "w") as f:
-            f.write(f"# norm_pos x y z speed_m_s    "
-                    f"(track_length_m={length:.1f})\n")
+            f.write(f"# norm_pos x y z speed_m_s    (track_length_m={length:.1f})\n")
             for u, x, y, z, sp in ordered:
-                f.write(
-                    f"{u:.5f} {x:.2f} {y:.2f} {z:.2f} {sp:.2f}\n")
-        print(f"wrote {path} ({len(by_bucket)} wp, "
-              f"{length:.0f} m total)", file=sys.stderr)
+                f.write(f"{u:.5f} {x:.2f} {y:.2f} {z:.2f} {sp:.2f}\n")
+        print(
+            f"wrote {path} ({len(by_bucket)} wp, {length:.0f} m total)", file=sys.stderr
+        )
 
 
 if __name__ == "__main__":

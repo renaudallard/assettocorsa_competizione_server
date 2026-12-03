@@ -26,6 +26,7 @@ Caveats:
     NOT work against a stock kunos accServer.exe.  No public
     third-party tool speaks the kunos demux either.
 """
+
 import argparse
 import json
 import socket
@@ -79,13 +80,13 @@ def skip_field(buf, pos, wire):
 
 def read_string(buf, pos):
     n, pos = read_varint(buf, pos)
-    s = buf[pos:pos + n].decode("utf-8", errors="replace")
+    s = buf[pos : pos + n].decode("utf-8", errors="replace")
     return s, pos + n
 
 
 def read_bytes(buf, pos):
     n, pos = read_varint(buf, pos)
-    return bytes(buf[pos:pos + n]), pos + n
+    return bytes(buf[pos : pos + n]), pos + n
 
 
 def read_float(buf, pos):
@@ -104,64 +105,85 @@ def read_fixed32(buf, pos):
 # --- schemas (match accd/monitor.h) --------------------------------
 
 SCHEMAS = {
-    0x01: ("RegistrationResult", {
-        1: ("success", "bool"),
-        2: ("connectionId", "i32"),
-        3: ("errorTxt", "string"),
-    }),
-    0x02: ("ServerConfiguration", {
-        1: ("serverName", "string"),
-        2: ("trackName", "string"),
-        3: ("maxSlots", "i32"),
-        4: ("trackMedals", "i32"),
-        5: ("saRequired", "i32"),
-        6: ("isPwProtected", "bool"),
-        7: ("isLockedEntryList", "bool"),
-        8: ("sessions", "sub:SessionDef"),
-    }),
-    0x03: ("SessionState", {
-        1: ("currentSessionIndex", "i32"),
-        2: ("weekendTimeSeconds", "i32"),
-        3: ("idealLineGrip", "f32"),
-        4: ("ambientTemp", "f32"),
-        5: ("roadTemp", "f32"),
-        6: ("cloudLevel", "f32"),
-        7: ("rainLevel", "f32"),
-        8: ("trackWetness", "f32"),
-        9: ("dryLineWetness", "f32"),
-        10: ("trackPuddles", "f32"),
-        11: ("rainForecast10Min", "f32"),
-        12: ("rainForecast30Min", "f32"),
-        13: ("carsConnected", "i32"),
-    }),
-    0x04: ("CarEntry", {
-        1: ("carId", "i32"),
-        2: ("carModel", "enum"),
-        3: ("drivingConnectionId", "i32"),
-        4: ("raceNumber", "i32"),
-        5: ("cupCategory", "enum"),
-    }),
-    0x05: ("ConnectionEntry", {
-        1: ("connectionId", "i32"),
-        2: ("firstName", "string"),
-        3: ("lastName", "string"),
-        4: ("shortName", "string"),
-        5: ("playerId", "string"),
-        6: ("isAdmin", "bool"),
-        7: ("isSpecator", "bool"),
-    }),
-    0x06: ("RealtimeUpdate", {
-        1: ("serverNow", "f64"),
-        2: ("sessionState", "sub:SessionState"),
-        3: ("connections", "sub:ConnectionEntry"),
-        4: ("cars", "sub:CarEntry"),
-    }),
-    0x07: ("Leaderboard", {
-        1: ("bestLap", "i32"),
-        2: ("bestSplits", "i32"),
-        3: ("isDeclaredWetSession", "bool"),
-        4: ("entries", "sub:LeaderboardEntry"),
-    }),
+    0x01: (
+        "RegistrationResult",
+        {
+            1: ("success", "bool"),
+            2: ("connectionId", "i32"),
+            3: ("errorTxt", "string"),
+        },
+    ),
+    0x02: (
+        "ServerConfiguration",
+        {
+            1: ("serverName", "string"),
+            2: ("trackName", "string"),
+            3: ("maxSlots", "i32"),
+            4: ("trackMedals", "i32"),
+            5: ("saRequired", "i32"),
+            6: ("isPwProtected", "bool"),
+            7: ("isLockedEntryList", "bool"),
+            8: ("sessions", "sub:SessionDef"),
+        },
+    ),
+    0x03: (
+        "SessionState",
+        {
+            1: ("currentSessionIndex", "i32"),
+            2: ("weekendTimeSeconds", "i32"),
+            3: ("idealLineGrip", "f32"),
+            4: ("ambientTemp", "f32"),
+            5: ("roadTemp", "f32"),
+            6: ("cloudLevel", "f32"),
+            7: ("rainLevel", "f32"),
+            8: ("trackWetness", "f32"),
+            9: ("dryLineWetness", "f32"),
+            10: ("trackPuddles", "f32"),
+            11: ("rainForecast10Min", "f32"),
+            12: ("rainForecast30Min", "f32"),
+            13: ("carsConnected", "i32"),
+        },
+    ),
+    0x04: (
+        "CarEntry",
+        {
+            1: ("carId", "i32"),
+            2: ("carModel", "enum"),
+            3: ("drivingConnectionId", "i32"),
+            4: ("raceNumber", "i32"),
+            5: ("cupCategory", "enum"),
+        },
+    ),
+    0x05: (
+        "ConnectionEntry",
+        {
+            1: ("connectionId", "i32"),
+            2: ("firstName", "string"),
+            3: ("lastName", "string"),
+            4: ("shortName", "string"),
+            5: ("playerId", "string"),
+            6: ("isAdmin", "bool"),
+            7: ("isSpecator", "bool"),
+        },
+    ),
+    0x06: (
+        "RealtimeUpdate",
+        {
+            1: ("serverNow", "f64"),
+            2: ("sessionState", "sub:SessionState"),
+            3: ("connections", "sub:ConnectionEntry"),
+            4: ("cars", "sub:CarEntry"),
+        },
+    ),
+    0x07: (
+        "Leaderboard",
+        {
+            1: ("bestLap", "i32"),
+            2: ("bestSplits", "i32"),
+            3: ("isDeclaredWetSession", "bool"),
+            4: ("entries", "sub:LeaderboardEntry"),
+        },
+    ),
 }
 
 SUBSCHEMAS = {
@@ -240,8 +262,11 @@ def decode(buf, schema):
                 sub_name = kind[4:]
                 sub_buf, pos = read_bytes(buf, pos)
                 sub_schema = SUBSCHEMAS.get(sub_name)
-                val = decode(sub_buf, sub_schema) if sub_schema else \
-                      f"<unknown:{sub_name}>"
+                val = (
+                    decode(sub_buf, sub_schema)
+                    if sub_schema
+                    else f"<unknown:{sub_name}>"
+                )
             else:
                 pos = skip_field(buf, pos, wire)
                 continue
@@ -251,16 +276,21 @@ def decode(buf, schema):
         # collect them into a list so the second hit doesn't overwrite
         # the first.
         if name in out:
-            if not isinstance(out[name], list) or \
-               (out[name] and not isinstance(out[name][0], type(val))
-                and kind.startswith("sub:") is False):
+            if not isinstance(out[name], list) or (
+                out[name]
+                and not isinstance(out[name][0], type(val))
+                and kind.startswith("sub:") is False
+            ):
                 out[name] = [out[name]]
             out[name].append(val)
         else:
             # Submessages that the schema marks repeated start as a
             # single-entry list so the formatter knows it's a vector.
             if kind.startswith("sub:") and name in {
-                "sessions", "connections", "cars", "entries"
+                "sessions",
+                "connections",
+                "cars",
+                "entries",
             }:
                 out[name] = [val]
             else:
@@ -270,8 +300,8 @@ def decode(buf, schema):
 
 # --- I/O ------------------------------------------------------------
 
-def build_connection_request(name, interval_ms, self_contained, extended,
-                             register_all):
+
+def build_connection_request(name, interval_ms, self_contained, extended, register_all):
     """Hand-built ServerMonitorConnectionRequest body."""
     body = bytearray()
     # field 1: displayName (string)
@@ -304,7 +334,7 @@ def frame_walk(sock, seconds):
             return
         try:
             chunk = sock.recv(8192)
-        except socket.timeout:
+        except TimeoutError:
             continue
         if not chunk:
             return
@@ -313,8 +343,8 @@ def frame_walk(sock, seconds):
             flen = buf[0] | (buf[1] << 8)
             if len(buf) < 2 + flen:
                 break
-            yield bytes(buf[2:2 + flen])
-            del buf[:2 + flen]
+            yield bytes(buf[2 : 2 + flen])
+            del buf[: 2 + flen]
 
 
 # --- formatting -----------------------------------------------------
@@ -325,67 +355,107 @@ PHASE_BY_TYPE = {0: "Practice", 1: "Qualifying", 2: "Race"}
 def fmt_text(mtype, name, fields):
     """One-line summary per message."""
     if mtype == 0x01:
-        return (f"REGISTRATION_RESULT success={fields.get('success')!s} "
-                f"conn={fields.get('connectionId')} "
-                f"err={fields.get('errorTxt', '')!r}")
+        return (
+            f"REGISTRATION_RESULT success={fields.get('success')!s} "
+            f"conn={fields.get('connectionId')} "
+            f"err={fields.get('errorTxt', '')!r}"
+        )
     if mtype == 0x02:
-        nsess = len(fields.get("sessions", [])) if isinstance(
-            fields.get("sessions"), list) else (1 if fields.get(
-                "sessions") else 0)
-        return (f"SERVER_CONFIGURATION name={fields.get('serverName')!r} "
-                f"track={fields.get('trackName')!r} "
-                f"max={fields.get('maxSlots')} sessions={nsess}")
+        nsess = (
+            len(fields.get("sessions", []))
+            if isinstance(fields.get("sessions"), list)
+            else (1 if fields.get("sessions") else 0)
+        )
+        return (
+            f"SERVER_CONFIGURATION name={fields.get('serverName')!r} "
+            f"track={fields.get('trackName')!r} "
+            f"max={fields.get('maxSlots')} sessions={nsess}"
+        )
     if mtype == 0x03:
-        return (f"SESSION_STATE session={fields.get('currentSessionIndex')} "
-                f"weekend_s={fields.get('weekendTimeSeconds')} "
-                f"cars={fields.get('carsConnected')} "
-                f"amb={fields.get('ambientTemp')}C "
-                f"road={fields.get('roadTemp')}C "
-                f"clouds={fields.get('cloudLevel')} "
-                f"rain={fields.get('rainLevel')}")
+        return (
+            f"SESSION_STATE session={fields.get('currentSessionIndex')} "
+            f"weekend_s={fields.get('weekendTimeSeconds')} "
+            f"cars={fields.get('carsConnected')} "
+            f"amb={fields.get('ambientTemp')}C "
+            f"road={fields.get('roadTemp')}C "
+            f"clouds={fields.get('cloudLevel')} "
+            f"rain={fields.get('rainLevel')}"
+        )
     if mtype == 0x04:
-        return (f"CAR_ENTRY car={fields.get('carId')} "
-                f"model={fields.get('carModel')} "
-                f"drv_conn={fields.get('drivingConnectionId')} "
-                f"race#={fields.get('raceNumber')} "
-                f"cup={fields.get('cupCategory')}")
+        return (
+            f"CAR_ENTRY car={fields.get('carId')} "
+            f"model={fields.get('carModel')} "
+            f"drv_conn={fields.get('drivingConnectionId')} "
+            f"race#={fields.get('raceNumber')} "
+            f"cup={fields.get('cupCategory')}"
+        )
     if mtype == 0x05:
-        return (f"CONNECTION_ENTRY conn={fields.get('connectionId')} "
-                f"name={fields.get('firstName')!r} "
-                f"{fields.get('lastName')!r} "
-                f"steam={fields.get('playerId')} "
-                f"admin={fields.get('isAdmin')!s} "
-                f"spectator={fields.get('isSpecator')!s}")
+        return (
+            f"CONNECTION_ENTRY conn={fields.get('connectionId')} "
+            f"name={fields.get('firstName')!r} "
+            f"{fields.get('lastName')!r} "
+            f"steam={fields.get('playerId')} "
+            f"admin={fields.get('isAdmin')!s} "
+            f"spectator={fields.get('isSpecator')!s}"
+        )
     if mtype == 0x06:
-        ncars = len(fields.get("cars", [])) if isinstance(
-            fields.get("cars"), list) else 0
-        return (f"REALTIME_UPDATE now={fields.get('serverNow')}ms "
-                f"cars={ncars}")
+        ncars = (
+            len(fields.get("cars", [])) if isinstance(fields.get("cars"), list) else 0
+        )
+        return f"REALTIME_UPDATE now={fields.get('serverNow')}ms cars={ncars}"
     if mtype == 0x07:
-        nentries = len(fields.get("entries", [])) if isinstance(
-            fields.get("entries"), list) else 0
-        return (f"LEADERBOARD bestLap={fields.get('bestLap')}ms "
-                f"entries={nentries}")
+        nentries = (
+            len(fields.get("entries", []))
+            if isinstance(fields.get("entries"), list)
+            else 0
+        )
+        return f"LEADERBOARD bestLap={fields.get('bestLap')}ms entries={nentries}"
     return f"{name} (0x{mtype:02x})  {fields}"
 
 
 def main():
     ap = argparse.ArgumentParser(
-        description="Read accd's ServerMonitor protobuf side-channel.")
+        description="Read accd's ServerMonitor protobuf side-channel."
+    )
     ap.add_argument("endpoint", help="host:port (the accd tcpPort)")
-    ap.add_argument("-i", "--interval", type=int, default=250,
-                    help="REALTIME_UPDATE cadence in ms "
-                    "(server clamps to [50, 10000]; default 250)")
-    ap.add_argument("-o", "--output", choices=("text", "json", "raw"),
-                    default="text", help="output mode (default text)")
-    ap.add_argument("-t", "--seconds", type=float, default=0,
-                    help="stop after N seconds (0 = forever)")
-    ap.add_argument("-n", "--name", default="smpr-inspect",
-                    help="display name in the ConnectionRequest")
-    ap.add_argument("--self-contained", action="store_true",
-                    help="ConnectionRequest sendSelfcontainingLeaderboards")
-    ap.add_argument("--extended", action="store_true",
-                    help="ConnectionRequest sendExtendedLeaderboards")
+    ap.add_argument(
+        "-i",
+        "--interval",
+        type=int,
+        default=250,
+        help="REALTIME_UPDATE cadence in ms "
+        "(server clamps to [50, 10000]; default 250)",
+    )
+    ap.add_argument(
+        "-o",
+        "--output",
+        choices=("text", "json", "raw"),
+        default="text",
+        help="output mode (default text)",
+    )
+    ap.add_argument(
+        "-t",
+        "--seconds",
+        type=float,
+        default=0,
+        help="stop after N seconds (0 = forever)",
+    )
+    ap.add_argument(
+        "-n",
+        "--name",
+        default="smpr-inspect",
+        help="display name in the ConnectionRequest",
+    )
+    ap.add_argument(
+        "--self-contained",
+        action="store_true",
+        help="ConnectionRequest sendSelfcontainingLeaderboards",
+    )
+    ap.add_argument(
+        "--extended",
+        action="store_true",
+        help="ConnectionRequest sendExtendedLeaderboards",
+    )
     args = ap.parse_args()
 
     if ":" not in args.endpoint:
@@ -397,8 +467,8 @@ def main():
         ap.error(f"bad port: {port_s!r}")
 
     body = build_connection_request(
-        args.name, args.interval,
-        args.self_contained, args.extended, True)
+        args.name, args.interval, args.self_contained, args.extended, True
+    )
     frame = struct.pack("<H", len(body)) + body
 
     try:
@@ -416,20 +486,23 @@ def main():
             sch = SCHEMAS.get(mtype)
             if sch is None:
                 if args.output == "json":
-                    print(json.dumps({
-                        "type": f"unknown_0x{mtype:02x}",
-                        "len": len(msg), "hex": msg.hex()
-                    }))
+                    print(
+                        json.dumps(
+                            {
+                                "type": f"unknown_0x{mtype:02x}",
+                                "len": len(msg),
+                                "hex": msg.hex(),
+                            }
+                        )
+                    )
                 else:
-                    print(f"unknown 0x{mtype:02x} len={len(msg)} "
-                          f"hex={msg.hex()[:64]}")
+                    print(f"unknown 0x{mtype:02x} len={len(msg)} hex={msg.hex()[:64]}")
                 continue
             name, schema = sch
             fields = decode(msg[1:], schema)
             ts = time.strftime("%H:%M:%S")
             if args.output == "json":
-                print(json.dumps({"type": name, "msgId": mtype,
-                                  "ts": ts, **fields}))
+                print(json.dumps({"type": name, "msgId": mtype, "ts": ts, **fields}))
             elif args.output == "raw":
                 print(f"--- {ts} {name} (0x{mtype:02x}) ---")
                 print(json.dumps(fields, indent=2, default=str))

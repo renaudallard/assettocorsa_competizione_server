@@ -18,7 +18,6 @@ on any failure.  Prints a one-line PASS / FAIL summary.
 """
 
 import os
-import select
 import signal
 import socket
 import struct
@@ -27,9 +26,8 @@ import sys
 import tempfile
 import time
 
-
 ACCD_PROTOCOL_VERSION = 0x0100
-TCP_PORT = 19231   # non-default so we don't collide with a running server
+TCP_PORT = 19231  # non-default so we don't collide with a running server
 UDP_PORT = 19232
 CONNECT_TIMEOUT = 5.0
 
@@ -53,17 +51,17 @@ def build_handshake():
     """
     body = bytes([0x09])
     body += struct.pack("<H", ACCD_PROTOCOL_VERSION)
-    body += wstr_a("")                      # password (empty)
-    body += wstr_a("Smoke")                 # first
-    body += wstr_a("Test")                  # last
-    body += wstr_a("SMK")                   # short (3 chars, exe expects 3)
-    body += bytes([0])                      # category (Bronze)
-    body += struct.pack("<H", 0)            # nationality
-    body += wstr_a("S76561199000000000")    # steam_id (18 chars, synthetic)
-    body += struct.pack("<i", 99)           # race_number
-    body += bytes([35])                     # car_model (same as captured)
-    body += bytes([0])                      # cup_category
-    body += wstr_a("Smoke Team")            # team
+    body += wstr_a("")  # password (empty)
+    body += wstr_a("Smoke")  # first
+    body += wstr_a("Test")  # last
+    body += wstr_a("SMK")  # short (3 chars, exe expects 3)
+    body += bytes([0])  # category (Bronze)
+    body += struct.pack("<H", 0)  # nationality
+    body += wstr_a("S76561199000000000")  # steam_id (18 chars, synthetic)
+    body += struct.pack("<i", 99)  # race_number
+    body += bytes([35])  # car_model (same as captured)
+    body += bytes([0])  # cup_category
+    body += wstr_a("Smoke Team")  # team
     return struct.pack("<H", len(body)) + body
 
 
@@ -81,22 +79,28 @@ def recv_framed(sock, timeout=CONNECT_TIMEOUT):
         if not chunk:
             raise ConnectionError("peer closed during body read")
         buf += chunk
-    return buf[2:2 + ln]
+    return buf[2 : 2 + ln]
 
 
 def write_cfg(tmp):
     with open(os.path.join(tmp, "configuration.json"), "w") as f:
-        f.write('{"tcpPort": %d, "udpPort": %d, "maxConnections": 4, '
-                '"lanDiscovery": 0}\n' % (TCP_PORT, UDP_PORT))
+        f.write(
+            f'{{"tcpPort": {TCP_PORT}, "udpPort": {UDP_PORT}, '
+            f'"maxConnections": 4, "lanDiscovery": 0}}\n'
+        )
     with open(os.path.join(tmp, "settings.json"), "w") as f:
-        f.write('{"serverName": "smoke", "password": "", '
-                '"adminPassword": "", "spectatorPassword": ""}\n')
+        f.write(
+            '{"serverName": "smoke", "password": "", '
+            '"adminPassword": "", "spectatorPassword": ""}\n'
+        )
     with open(os.path.join(tmp, "event.json"), "w") as f:
-        f.write('{"track": "misano", "ambientTemp": 22, '
-                '"cloudLevel": 0.1, "rain": 0.0, "weatherRandomness": 0, '
-                '"sessions": [{"sessionType": "P", "hourOfDay": 12, '
-                '"dayOfWeekend": 1, "timeMultiplier": 1, '
-                '"sessionDurationMinutes": 10}]}\n')
+        f.write(
+            '{"track": "misano", "ambientTemp": 22, '
+            '"cloudLevel": 0.1, "rain": 0.0, "weatherRandomness": 0, '
+            '"sessions": [{"sessionType": "P", "hourOfDay": 12, '
+            '"dayOfWeekend": 1, "timeMultiplier": 1, '
+            '"sessionDurationMinutes": 10}]}\n'
+        )
     with open(os.path.join(tmp, "ratings.json"), "w") as f:
         f.write("[]\n")
 
@@ -116,15 +120,16 @@ def main():
         write_cfg(tmp)
         proc = subprocess.Popen(
             [accd_bin, tmp],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            preexec_fn=os.setsid)
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
         try:
             # Wait for the listen socket to come up.
             deadline = time.monotonic() + 3.0
             while time.monotonic() < deadline:
                 try:
-                    with socket.create_connection(
-                            ("127.0.0.1", TCP_PORT), timeout=0.2):
+                    with socket.create_connection(("127.0.0.1", TCP_PORT), timeout=0.2):
                         break
                 except OSError:
                     time.sleep(0.05)
@@ -141,9 +146,9 @@ def main():
             # 1. Right opcode?
             if not body:
                 fail("empty 0x0b body")
-            if body[0] == 0x0c:
+            if body[0] == 0x0C:
                 fail("server sent reject (0x0c) instead of accept (0x0b)")
-            if body[0] != 0x0b:
+            if body[0] != 0x0B:
                 fail(f"unexpected msg id {body[0]:#04x} (expected 0x0b)")
 
             # 2. conn_id must not be the rejection sentinel.
@@ -171,9 +176,11 @@ def main():
             #     moment (no laps yet).
             EXPECTED_LEN = 919
             if len(body) != EXPECTED_LEN:
-                fail(f"welcome trailer is {len(body)} B, expected "
-                     f"{EXPECTED_LEN} B — a write_* block changed "
-                     f"size.  Verify against the pcap before shipping.")
+                fail(
+                    f"welcome trailer is {len(body)} B, expected "
+                    f"{EXPECTED_LEN} B — a write_* block changed "
+                    f"size.  Verify against the pcap before shipping."
+                )
 
             # 4. Tail sentinels — must end with u8(formationLapType)
             #    u8(0) u8(0) preceded by the 37-byte RatingSeries block
@@ -181,13 +188,11 @@ def main():
             #    The first byte mirrors s->formation_lap_type (exe
             #    SessionManager +0x1dc); default is 1 (verbose).
             if body[-3] not in (0, 1, 2, 3, 4, 5) or body[-2:] != b"\x00\x00":
-                fail(f"missing final 3-byte sentinel; got "
-                     f"{body[-3:].hex()}")
+                fail(f"missing final 3-byte sentinel; got {body[-3:].hex()}")
             if b"Standard" not in body[-60:]:
                 fail("RatingSeries 'Standard' marker missing near tail")
 
-            print(f"PASS: welcome trailer {len(body)} B, "
-                  f"conn_id={conn_id}, tail OK")
+            print(f"PASS: welcome trailer {len(body)} B, conn_id={conn_id}, tail OK")
             return 0
         finally:
             try:

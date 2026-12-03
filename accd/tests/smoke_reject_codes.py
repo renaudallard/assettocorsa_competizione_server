@@ -63,23 +63,28 @@ def recv_framed(sock, timeout=3.0):
         if not d:
             raise ConnectionError("peer closed")
         buf += d
-    return buf[2:2 + ln]
+    return buf[2 : 2 + ln]
 
 
 def write_cfg(tmp, password):
     with open(os.path.join(tmp, "configuration.json"), "w") as f:
-        f.write('{"tcpPort": %d, "udpPort": %d, "maxConnections": 4, '
-                '"lanDiscovery": 0}\n' % (TCP_PORT, UDP_PORT))
+        f.write(
+            f'{{"tcpPort": {TCP_PORT}, "udpPort": {UDP_PORT}, '
+            f'"maxConnections": 4, "lanDiscovery": 0}}\n'
+        )
     with open(os.path.join(tmp, "settings.json"), "w") as f:
-        f.write('{"serverName": "smoke", "password": "%s", '
-                '"adminPassword": "", "spectatorPassword": ""}\n'
-                % password)
+        f.write(
+            f'{{"serverName": "smoke", "password": "{password}", '
+            f'"adminPassword": "", "spectatorPassword": ""}}\n'
+        )
     with open(os.path.join(tmp, "event.json"), "w") as f:
-        f.write('{"track": "misano", "ambientTemp": 22, '
-                '"cloudLevel": 0.1, "rain": 0.0, "weatherRandomness": 0, '
-                '"sessions": [{"sessionType": "P", "hourOfDay": 12, '
-                '"dayOfWeekend": 1, "timeMultiplier": 1, '
-                '"sessionDurationMinutes": 10}]}\n')
+        f.write(
+            '{"track": "misano", "ambientTemp": 22, '
+            '"cloudLevel": 0.1, "rain": 0.0, "weatherRandomness": 0, '
+            '"sessions": [{"sessionType": "P", "hourOfDay": 12, '
+            '"dayOfWeekend": 1, "timeMultiplier": 1, '
+            '"sessionDurationMinutes": 10}]}\n'
+        )
     with open(os.path.join(tmp, "ratings.json"), "w") as f:
         f.write("[]\n")
 
@@ -110,14 +115,15 @@ def main():
         write_cfg(tmp, server_password)
         proc = subprocess.Popen(
             [accd_bin, tmp],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            preexec_fn=os.setsid)
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
         try:
             deadline = time.monotonic() + 3.0
             while time.monotonic() < deadline:
                 try:
-                    with socket.create_connection(
-                            ("127.0.0.1", TCP_PORT), timeout=0.2):
+                    with socket.create_connection(("127.0.0.1", TCP_PORT), timeout=0.2):
                         break
                 except OSError:
                     time.sleep(0.05)
@@ -125,11 +131,9 @@ def main():
                 fail(f"accd did not listen on {TCP_PORT}")
 
             # 1. Wrong version: body should start with 0x0c + code 7
-            body = send_and_read(TCP_PORT,
-                build_handshake(version=0x0099, password=""))
-            if body[0] != 0x0c or body[1] != 7:
-                fail(f"wrong-version: expected 0c 07, got "
-                     f"{body[0]:02x} {body[1]:02x}")
+            body = send_and_read(TCP_PORT, build_handshake(version=0x0099, password=""))
+            if body[0] != 0x0C or body[1] != 7:
+                fail(f"wrong-version: expected 0c 07, got {body[0]:02x} {body[1]:02x}")
             # detail_a = received version, detail_b = protocol version
             rx_ver = struct.unpack_from("<I", body, 6)[0]
             proto = struct.unpack_from("<I", body, 10)[0]
@@ -137,21 +141,21 @@ def main():
                 fail(f"wrong-version details: a={rx_ver:#x} b={proto:#x}")
 
             # 2. Wrong password: 0x0c + code 6
-            body = send_and_read(TCP_PORT,
-                build_handshake(password="not-correct"))
-            if body[0] != 0x0c or body[1] != 6:
-                fail(f"wrong-password: expected 0c 06, got "
-                     f"{body[0]:02x} {body[1]:02x}")
+            body = send_and_read(TCP_PORT, build_handshake(password="not-correct"))
+            if body[0] != 0x0C or body[1] != 6:
+                fail(f"wrong-password: expected 0c 06, got {body[0]:02x} {body[1]:02x}")
 
             # 3. Correct password: should get 0x0b (accept), not 0x0c
-            body = send_and_read(TCP_PORT,
-                build_handshake(password=server_password))
-            if body[0] != 0x0b:
-                fail(f"correct-password: expected 0b, got "
-                     f"{body[0]:02x} (body[1]={body[1]:02x})")
+            body = send_and_read(TCP_PORT, build_handshake(password=server_password))
+            if body[0] != 0x0B:
+                fail(
+                    f"correct-password: expected 0b, got "
+                    f"{body[0]:02x} (body[1]={body[1]:02x})"
+                )
 
-            print("PASS: reject codes wrong-version=7, "
-                  "wrong-password=6, correct=accept")
+            print(
+                "PASS: reject codes wrong-version=7, wrong-password=6, correct=accept"
+            )
             return 0
         finally:
             try:

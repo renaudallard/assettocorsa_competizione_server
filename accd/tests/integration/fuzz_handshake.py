@@ -10,6 +10,7 @@ handshake (msg 0x09) and the SMPR observer CONNECT (msg 0x0a, decoded
 by smpr_handle_connect via the pb_r_* protobuf reader), so the
 untrusted protobuf decode path is fuzzed alongside the handshake.
 """
+
 import argparse
 import os
 import random
@@ -47,7 +48,7 @@ def random_frame(rng):
     # pb_r_* protobuf reader).  This fuzzes the untrusted protobuf
     # decode path, not just the handshake.
     if body and rng.random() < 0.6:
-        body = bytes([rng.choice((0x09, 0x0a))]) + body[1:]
+        body = bytes([rng.choice((0x09, 0x0A))]) + body[1:]
     return hdr + body
 
 
@@ -59,8 +60,9 @@ def main():
     ap.add_argument("--seed", type=int, default=None)
     args = ap.parse_args()
 
-    seed = args.seed if args.seed is not None else int.from_bytes(
-        os.urandom(4), "little")
+    seed = (
+        args.seed if args.seed is not None else int.from_bytes(os.urandom(4), "little")
+    )
     print(f"  seed={seed:#x} iters={args.iters}")
     rng = random.Random(seed)
 
@@ -78,7 +80,7 @@ def main():
                 pass
             try:
                 s.recv(4096)  # consume any reject; ignore timeouts
-            except (socket.timeout, ConnectionResetError):
+            except (TimeoutError, ConnectionResetError):
                 pass
             s.close()
         except (ConnectionRefusedError, OSError) as e:

@@ -11,11 +11,12 @@ Preamble (11 B): 0x3a + u8 type + u32 LE 7 + u32 LE 6 + u8 0
 This server records every inbound frame and can inject any outbound
 frame on demand; test scripts orchestrate the per-scenario sequence.
 """
+
+import contextlib
 import socket
 import struct
 import threading
 import time
-
 
 PREAMBLE_PROTO = 7
 PREAMBLE_SID = 6
@@ -29,12 +30,15 @@ def write_kson_str(buf: bytearray, s: str) -> None:
 
 
 def build_preamble(msg_type: int) -> bytes:
-    return bytes([0x3a, msg_type]) + struct.pack("<II", PREAMBLE_PROTO,
-        PREAMBLE_SID) + b"\x00"
+    return (
+        bytes([0x3A, msg_type])
+        + struct.pack("<II", PREAMBLE_PROTO, PREAMBLE_SID)
+        + b"\x00"
+    )
 
 
 def frame(body: bytes) -> bytes:
-    assert len(body) <= 0xffff
+    assert len(body) <= 0xFFFF
     return struct.pack("<H", len(body)) + body
 
 
@@ -47,13 +51,13 @@ class FakeKsonLobby:
         self.s.bind(("127.0.0.1", port))
         self.s.listen(1)
         self.port = self.s.getsockname()[1]
-        self.client = None
+        self.client: socket.socket | None = None
         self.init_blob = b""
-        self.inbox = []          # list of (type, body[1:]) tuples
-        self.outbox_pending = []  # list of bytes to send before each recv
+        self.inbox: list[tuple[int, bytes]] = []
+        self.outbox_pending: list[bytes] = []  # sent before each recv
         self.lock = threading.Lock()
         self.stop = False
-        self.thread = None
+        self.thread: threading.Thread | None = None
 
     def start(self) -> None:
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -69,14 +73,14 @@ class FakeKsonLobby:
             self.s.settimeout(5.0)
             self.client, _ = self.s.accept()
             self.client.settimeout(0.5)
-        except Exception:
+        except OSError:
             return
         # Read 256 B init blob (unframed)
         buf = b""
         while len(buf) < 256 and not self.stop:
             try:
                 chunk = self.client.recv(256 - len(buf))
-            except socket.timeout:
+            except TimeoutError:
                 continue
             if not chunk:
                 return
@@ -91,13 +95,13 @@ class FakeKsonLobby:
             for body in pending:
                 try:
                     self.client.sendall(frame(body))
-                except Exception:
+                except OSError:
                     return
             try:
                 chunk = self.client.recv(4096)
-            except socket.timeout:
+            except TimeoutError:
                 continue
-            except Exception:
+            except OSError:
                 return
             if not chunk:
                 return
@@ -106,24 +110,20 @@ class FakeKsonLobby:
                 n = struct.unpack("<H", stream[:2])[0]
                 if len(stream) < 2 + n:
                     break
-                body = stream[2:2 + n]
-                stream = stream[2 + n:]
-                if len(body) >= 11 and body[0] == 0x3a:
+                body = stream[2 : 2 + n]
+                stream = stream[2 + n :]
+                if len(body) >= 11 and body[0] == 0x3A:
                     msg_type = body[1]
                     with self.lock:
                         self.inbox.append((msg_type, body[11:]))
 
     def shutdown(self) -> None:
         self.stop = True
-        try:
-            if self.client:
+        if self.client:
+            with contextlib.suppress(OSError):
                 self.client.close()
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(OSError):
             self.s.close()
-        except Exception:
-            pass
 
     def wait_for_type(self, msg_type: int, timeout: float = 5.0):
         """Return the (type, payload) for the first matching frame, or None."""

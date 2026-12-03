@@ -32,6 +32,7 @@ The last two fields before the lap lists are context dependent: a live
 split it was, a post-race 0x3e carries the elapsed race time and the
 rating.  `split_ms` / `split_id` are named for the live case.
 """
+
 import struct
 
 SENTINEL = 0x7FFFFFFF
@@ -48,12 +49,12 @@ class _R:
         return v
 
     def u16(self):
-        v = struct.unpack_from('<H', self.b, self.i)[0]
+        v = struct.unpack_from("<H", self.b, self.i)[0]
         self.i += 2
         return v
 
     def u32(self):
-        v = struct.unpack_from('<I', self.b, self.i)[0]
+        v = struct.unpack_from("<I", self.b, self.i)[0]
         self.i += 4
         return v
 
@@ -73,21 +74,21 @@ def decode(frame):
     """
     r = _R(frame)
     if r.u8() != 0x36:
-        raise ValueError('not a 0x36 frame')
-    out = {'session_best_lap': r.u32()}
+        raise ValueError("not a 0x36 frame")
+    out = {"session_best_lap": r.u32()}
     if r.u8() != 3:
-        raise ValueError('unexpected session best sector count')
-    out['session_best_sectors'] = [r.u32() for _ in range(3)]
+        raise ValueError("unexpected session best sector count")
+    out["session_best_sectors"] = [r.u32() for _ in range(3)]
     cvar8 = r.u8()
-    out['cvar8'] = cvar8
+    out["cvar8"] = cvar8
     cars = []
     for _ in range(r.u16()):
         car = {
-            'car_id': r.u16(),
-            'race_number': r.u16(),
-            'car_model': r.u8(),
-            'cup': r.u8(),
-            'status': r.u16(),
+            "car_id": r.u16(),
+            "race_number": r.u16(),
+            "car_model": r.u8(),
+            "cup": r.u8(),
+            "status": r.u16(),
         }
         if r.u8() == 1:
             r.u16()
@@ -100,23 +101,23 @@ def decode(frame):
             r.str_a(), r.str_a(), r.str_a(), r.str_a()
             r.u8()
             r.u16()
-        car['driver_index'] = r.u16()
-        car['best_lap'] = r.u32()
-        car['last_lap'] = r.u32()
-        car['lap_count'] = r.u16()
-        car['split_ms_off'] = r.i
-        car['split_ms'] = r.u32()
-        car['split_id'] = r.u8()
+        car["driver_index"] = r.u16()
+        car["best_lap"] = r.u32()
+        car["last_lap"] = r.u32()
+        car["lap_count"] = r.u16()
+        car["split_ms_off"] = r.i
+        car["split_ms"] = r.u32()
+        car["split_id"] = r.u8()
         wide = r.u8()
         for _ in range(2):
             n = r.u8()
             r.i += (4 if wide else 2) * n
-        car['tail'] = (r.u8(), r.u8())
+        car["tail"] = (r.u8(), r.u8())
         cars.append(car)
-    out['cars'] = cars
-    out['trailer'] = (r.u8(), r.u8())
+    out["cars"] = cars
+    out["trailer"] = (r.u8(), r.u8())
     if r.i != len(frame):
-        raise ValueError(f'consumed {r.i} of {len(frame)} bytes')
+        raise ValueError(f"consumed {r.i} of {len(frame)} bytes")
     return out
 
 
@@ -128,8 +129,8 @@ def normalise_split_times(frame, decoded):
     to the millisecond.
     """
     out = bytearray(frame)
-    for car in decoded['cars']:
-        if car['split_ms'] == SENTINEL:
+    for car in decoded["cars"]:
+        if car["split_ms"] == SENTINEL:
             continue
-        out[car['split_ms_off']:car['split_ms_off'] + 4] = b'\x00\x00\x00\x00'
+        out[car["split_ms_off"] : car["split_ms_off"] + 4] = b"\x00\x00\x00\x00"
     return bytes(out)

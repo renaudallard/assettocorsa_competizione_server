@@ -86,6 +86,7 @@ Usage:
 """
 
 import argparse
+import contextlib
 import os
 import struct
 import sys
@@ -101,21 +102,26 @@ def read_exact(f, n, what):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("path")
-    ap.add_argument("--out", default=None,
-                    help="output CSV path (default: stdout)")
-    ap.add_argument("--debug", action="store_true",
-                    help="print field hexdumps and offsets to stderr")
+    ap.add_argument("--out", default=None, help="output CSV path (default: stdout)")
+    ap.add_argument(
+        "--debug",
+        action="store_true",
+        help="print field hexdumps and offsets to stderr",
+    )
     args = ap.parse_args()
 
     with open(args.path, "rb") as f:
-        version, = struct.unpack("<I", read_exact(f, 4, "version"))
-        num_points, = struct.unpack("<I", read_exact(f, 4, "num_points"))
-        reserved_a, = struct.unpack("<I", read_exact(f, 4, "reserved_a"))
-        reserved_b, = struct.unpack("<I", read_exact(f, 4, "reserved_b"))
+        (version,) = struct.unpack("<I", read_exact(f, 4, "version"))
+        (num_points,) = struct.unpack("<I", read_exact(f, 4, "num_points"))
+        (reserved_a,) = struct.unpack("<I", read_exact(f, 4, "reserved_a"))
+        (reserved_b,) = struct.unpack("<I", read_exact(f, 4, "reserved_b"))
 
         if args.debug:
-            print(f"# version={version} num_points={num_points} "
-                  f"reserved=({reserved_a},{reserved_b})", file=sys.stderr)
+            print(
+                f"# version={version} num_points={num_points} "
+                f"reserved=({reserved_a},{reserved_b})",
+                file=sys.stderr,
+            )
         if num_points == 0 or num_points > 50000:
             raise ValueError(f"implausible num_points={num_points}")
 
@@ -126,11 +132,12 @@ def main():
             read_exact(f, 4, "spline-tail-4")
             positions.append((x, y, z))
 
-        num_payloads, = struct.unpack(
-            "<I", read_exact(f, 4, "num_payloads"))
+        (num_payloads,) = struct.unpack("<I", read_exact(f, 4, "num_payloads"))
         if num_payloads != num_points:
-            print(f"warning: num_payloads={num_payloads} != "
-                  f"num_points={num_points}", file=sys.stderr)
+            print(
+                f"warning: num_payloads={num_payloads} != num_points={num_points}",
+                file=sys.stderr,
+            )
 
         speeds = []
         # Per-payload byte sequence reproduced from the decomp's
@@ -138,7 +145,7 @@ def main():
         #   v >= 8: 4*9 + 4*2 + 12*2 + 4*2 = 76 bytes
         #   v <  8: 4*9 + 12*2 + 4*2 = 68 bytes
         for i in range(min(num_payloads, num_points)):
-            field_00, = struct.unpack("<f", read_exact(f, 4, "f0"))
+            (field_00,) = struct.unpack("<f", read_exact(f, 4, "f0"))
             read_exact(f, 4, "f4")
             read_exact(f, 4, "f8")
             read_exact(f, 4, "fc")
@@ -180,32 +187,44 @@ def main():
         nonzero_speeds = sum(1 for s in speeds if abs(s) > 1e-6)
         emit_speed = nonzero_speeds > num_points // 4
         if not emit_speed and nonzero_speeds:
-            print(f"warning: only {nonzero_speeds}/{num_points} non-zero "
-                  f"speeds — dropping speed column", file=sys.stderr)
+            print(
+                f"warning: only {nonzero_speeds}/{num_points} non-zero "
+                f"speeds — dropping speed column",
+                file=sys.stderr,
+            )
 
-        out = sys.stdout if args.out is None else open(args.out, "w")
-        if emit_speed:
-            out.write(f"# norm_pos x y z speed_m_s    "
-                      f"(track_length_m={total:.1f}, "
-                      f"version={version}, points={num_points})\n")
-        else:
-            out.write(f"# norm_pos x y z    "
-                      f"(track_length_m={total:.1f}, "
-                      f"version={version}, points={num_points}, "
-                      f"speeds=dynamic-AI)\n")
-        for i, (x, y, z) in enumerate(positions):
-            u = cum[i] / total if total > 0 else float(i) / num_points
+        with (
+            open(args.out, "w")
+            if args.out is not None
+            else contextlib.nullcontext(sys.stdout)
+        ) as out:
             if emit_speed:
-                sp_ms = (speeds[i] if i < len(speeds) else 0.0) / 3.6
-                out.write(f"{u:.5f} {x:.2f} {y:.2f} {z:.2f} {sp_ms:.2f}\n")
+                out.write(
+                    f"# norm_pos x y z speed_m_s    "
+                    f"(track_length_m={total:.1f}, "
+                    f"version={version}, points={num_points})\n"
+                )
             else:
-                out.write(f"{u:.5f} {x:.2f} {y:.2f} {z:.2f}\n")
-        if out is not sys.stdout:
-            out.close()
-            print(f"wrote {os.path.basename(args.out)}: {num_points} wp, "
-                  f"{total:.0f} m total, version={version}, "
-                  f"{'with-speed' if emit_speed else 'no-speed'}",
-                  file=sys.stderr)
+                out.write(
+                    f"# norm_pos x y z    "
+                    f"(track_length_m={total:.1f}, "
+                    f"version={version}, points={num_points}, "
+                    f"speeds=dynamic-AI)\n"
+                )
+            for i, (x, y, z) in enumerate(positions):
+                u = cum[i] / total if total > 0 else float(i) / num_points
+                if emit_speed:
+                    sp_ms = (speeds[i] if i < len(speeds) else 0.0) / 3.6
+                    out.write(f"{u:.5f} {x:.2f} {y:.2f} {z:.2f} {sp_ms:.2f}\n")
+                else:
+                    out.write(f"{u:.5f} {x:.2f} {y:.2f} {z:.2f}\n")
+        if args.out is not None:
+            print(
+                f"wrote {os.path.basename(args.out)}: {num_points} wp, "
+                f"{total:.0f} m total, version={version}, "
+                f"{'with-speed' if emit_speed else 'no-speed'}",
+                file=sys.stderr,
+            )
 
 
 if __name__ == "__main__":
