@@ -173,11 +173,11 @@ bb_take_frame(struct ByteBuf *bb,
 	size_t avail, hdr, len;
 	const unsigned char *p;
 
-	avail = bb->wpos;
+	avail = bb->wpos - bb->rpos;
 	if (avail < 3)		/* mirror exe FUN_14004e480: need >= 3 bytes */
 		return 0;
 
-	p = bb->data;
+	p = bb->data + bb->rpos;
 	len = (size_t)p[0] | ((size_t)p[1] << 8);
 	hdr = 2;
 	if (len == 0xFFFF) {

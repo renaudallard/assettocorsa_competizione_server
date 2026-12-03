@@ -198,23 +198,21 @@ dispatch_tcp(struct Server *s, struct Conn *c)
 {
 	const unsigned char *body;
 	size_t len, consumed;
-	int rc;
+	int rc = 0;
 
-	for (;;) {
-		/*
-		 * A frame may mark the conn for disconnect (kick, tx
-		 * backlog over the hard cap).  Leave the rest of the batch
-		 * to the teardown: a later 0x09 would otherwise run on a
-		 * conn that is going away and orphan its car slot.
-		 */
-		if (c->state == CONN_DISCONNECT)
-			return 0;
+	/*
+	 * A frame may mark the conn for disconnect (kick, tx backlog
+	 * over the hard cap).  Leave the rest of the batch to the
+	 * teardown: a later 0x09 would otherwise run on a conn that is
+	 * going away and orphan its car slot.
+	 */
+	while (c->state != CONN_DISCONNECT) {
 		rc = bb_take_frame(&c->rx, &body, &len, &consumed);
 		if (rc == 0)
-			return 0;
+			break;
 		if (rc < 0) {
 			log_warn("tcp: framing error from fd %d", c->fd);
-			return -1;
+			break;
 		}
 		/*
 		 * INVARIANT: body aliases c->rx.data.  No handler
@@ -225,10 +223,15 @@ dispatch_tcp(struct Server *s, struct Conn *c)
 		 * and write to separate local ByteBufs.
 		 */
 		rc = dispatch_one_tcp(s, c, body, len);
-		bb_consume(&c->rx, consumed);
+		c->rx.rpos += consumed;
 		if (rc < 0)
-			return -1;
+			break;
+		rc = 0;
 	}
+	/* Drop the handled frames in one move. */
+	if (c->rx.rpos > 0)
+		bb_consume(&c->rx, c->rx.rpos);
+	return rc < 0 ? -1 : 0;
 }
 
 /* ----- UDP -------------------------------------------------------- */

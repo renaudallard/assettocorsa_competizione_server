@@ -75,12 +75,14 @@ int	bb_append(struct ByteBuf *bb, const void *src, size_t n);
 int	bb_append_u8(struct ByteBuf *bb, uint8_t v);
 
 /*
- * Try to extract one framed TCP message from the buffer.
+ * Try to extract one framed TCP message from the buffer, starting at
+ * bb->rpos.
  *
  * On success returns 1 and sets *out_body and *out_len to point at
  * the body bytes (which are inside bb->data, NOT copied).  The
- * caller must call bb_consume() to advance past the message after
- * processing it.
+ * caller advances bb->rpos by *out_consumed after processing it, and
+ * calls bb_consume(bb, bb->rpos) once the batch is done: dropping
+ * each frame on its own moves the rest of the buffer every time.
  *
  * Returns 0 if not enough bytes for a complete frame yet.
  * Returns -1 on protocol error (caller should drop the connection).
