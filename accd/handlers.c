@@ -212,6 +212,21 @@ out:
 
 /* ----- 0x20 ACP_SECTOR_SPLIT ------------------------------------ */
 /*
+ * A client clock time through the connection's monotonic base, then
+ * relative to the green flag, clamped to the i32 the standings carry.
+ */
+static int32_t
+green_relative_ms(const struct Server *s, const struct Conn *c, int32_t t)
+{
+	int64_t adj = (int64_t)t + c->clock_base_ms -
+	    (int64_t)session_green_ms(s);
+
+	if (adj <= 0)
+		return 0;
+	return adj > INT32_MAX ? INT32_MAX : (int32_t)adj;
+}
+
+/*
  * True wire format (12 bytes):
  *   u8 msg_id + i32 sector_time_ms + u8 sector_index +
  *   i32 clock_ms + u16 car_field
@@ -319,13 +334,8 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 	 * lap, so the sector the client just finished plus one; the S/F
 	 * crossing sets it back to 0 in h_sector_split_single.
 	 */
-	{
-		int64_t adj = (int64_t)clock_ms + c->clock_base_ms -
-		    (int64_t)session_green_ms(s);
-
-		race->last_split_ms = adj > 0 ? (int32_t)adj : 0;
-		race->last_split_id = (uint8_t)(sector_index + 1);
-	}
+	race->last_split_ms = green_relative_ms(s, c, clock_ms);
+	race->last_split_id = (uint8_t)(sector_index + 1);
 	/* Append to the arrival-ordered per-lap split buffer (exe car+0x1d0
 	 * vector) for the 0x3a relay below. */
 	if (race->lap_split_n < 3)
@@ -711,11 +721,8 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			 * boundaries and ended up longer than the race.
 			 */
 			{
-				int64_t adj = (int64_t)lap_time +
-				    c->clock_base_ms -
-				    (int64_t)session_green_ms(s);
-				race->race_time_ms = adj > 0
-				    ? (int32_t)adj : 0;
+				race->race_time_ms =
+				    green_relative_ms(s, c, lap_time);
 				/*
 				 * A real crossing is also a split, and it is
 				 * the one that restarts the count.  The
