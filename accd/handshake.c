@@ -3342,9 +3342,12 @@ post_slot_assignment:
 		struct DriverInfo *ldrv = &lcar->drivers[0];
 		int j, n = 0;
 
-		if (lcar->current_driver_index < ACC_MAX_DRIVERS_PER_CAR)
+		/* The driver who joined, a teammate's slot included. */
+		if (lcar->current_driver_index < ACC_MAX_DRIVERS_PER_CAR) {
+			ldrv = &lcar->drivers[lcar->current_driver_index];
 			lcar->joined_drivers |=
 			    (uint8_t)(1u << lcar->current_driver_index);
+		}
 
 		log_info("handshake accepted: fd=%d conn_id=%u car_id=%d "
 		    "race#=%d model=%u",
