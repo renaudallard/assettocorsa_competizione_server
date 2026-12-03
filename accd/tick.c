@@ -145,8 +145,7 @@ build_percar_body(struct ByteBuf *bb, struct CarEntry *car,
 	 * the server clock entirely, so it works regardless of
 	 * the server's monotonic clock epoch.
 	 */
-	adj_ts = (uint32_t)((int32_t)car->rt.client_timestamp_ms
-	    - clock_adj);
+	adj_ts = car->rt.client_timestamp_ms - (uint32_t)clock_adj;
 
 	/*
 	 * FUN_14001a170 emits Car+0x50 as u16 at wire +0x07.
