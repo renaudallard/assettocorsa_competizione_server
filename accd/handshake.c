@@ -2250,6 +2250,28 @@ join_locked(const struct Server *s, const char *steam)
 }
 
 /*
+ * 1 if this Steam ID was accepted in any car slot before.  A team entry
+ * copies its drivers into several slots, so the slot a returning driver
+ * matches may not be the one they drove.
+ */
+static int
+driver_joined_before(const struct Server *s, const char *steam)
+{
+	int k, d;
+
+	for (k = 0; k < ACC_MAX_CARS; k++) {
+		const struct CarEntry *car = &s->cars[k];
+
+		for (d = 0; d < car->driver_count &&
+		    d < ACC_MAX_DRIVERS_PER_CAR; d++)
+			if ((car->joined_drivers >> d & 1) &&
+			    strcmp(car->drivers[d].steam_id, steam) == 0)
+				return 1;
+	}
+	return 0;
+}
+
+/*
  * Send a 0x0b accept response with the welcome trailer.
  * Header: u8(0x0b) + u16(udp_port) + u8(0x12) +
  * u16(conn_id) + u32(car_id).
@@ -2876,9 +2898,11 @@ handshake_handle(struct Server *s, struct Conn *c,
 						    steam_buf);
 						matched_dj = dj;
 						reconnect_slot = k;
-						/* An entry nobody drove yet. */
+						/* A listed driver new to the
+						 * server. */
 						first_join = ec->entry_item &&
-						    ec->left_ms == 0;
+						    !driver_joined_before(s,
+						    steam_buf);
 						break;
 					}
 				}
@@ -2912,11 +2936,10 @@ handshake_handle(struct Server *s, struct Conn *c,
 					goto reply;
 				}
 				/*
-				 * An entry list slot nobody has driven yet
-				 * keeps its entry, but this is the driver's
-				 * first join, not a reconnect: the exe only
-				 * recognises a reconnect from a past join, so
-				 * the session gate still applies.
+				 * A listed driver who never joined keeps
+				 * their entry slot, but this is not a
+				 * reconnect: the exe only recognises one from
+				 * a past join, so the session gate applies.
 				 */
 				if (first_join && join_locked(s, steam_buf)) {
 					reason = REJECT_BAD_SESSION;
@@ -3318,6 +3341,10 @@ post_slot_assignment:
 		struct CarEntry *lcar = &s->cars[c->car_id];
 		struct DriverInfo *ldrv = &lcar->drivers[0];
 		int j, n = 0;
+
+		if (lcar->current_driver_index < ACC_MAX_DRIVERS_PER_CAR)
+			lcar->joined_drivers |=
+			    (uint8_t)(1u << lcar->current_driver_index);
 
 		log_info("handshake accepted: fd=%d conn_id=%u car_id=%d "
 		    "race#=%d model=%u",

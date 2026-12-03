@@ -772,6 +772,8 @@ struct CarEntry {
 						 * entry, not a car created
 						 * by a join */
 	struct DriverInfo drivers[ACC_MAX_DRIVERS_PER_CAR];
+	uint8_t		joined_drivers;		/* bit d: drivers[d] was
+						 * accepted in this slot */
 	uint8_t		swap_state[ACC_MAX_DRIVERS_PER_CAR]; /* 0=idle..5=done */
 	int		used;			/* slot occupied? */
 	uint64_t	left_ms;		/* mono_ms when the last

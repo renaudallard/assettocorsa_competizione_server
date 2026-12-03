@@ -48,6 +48,12 @@ static const char entrylist[] =
     " \"ballastKg\": 7}\n"
     "], \"forceEntryList\": 1}\n";
 
+static const char team_entrylist[] =
+    "{\"entries\": [\n"
+    "{\"drivers\": [{\"playerID\": \"S500\"}, {\"playerID\": \"S501\"}],"
+    " \"raceNumber\": 50, \"overrideDriverInfo\": 1}\n"
+    "], \"forceEntryList\": 1}\n";
+
 static const char bop[] =
     "{\"entries\": [\n"
     "{\"track\": \"monza\", \"carModel\": 35, \"ballastKg\": 10,"
@@ -417,6 +423,24 @@ race_locked_entry(void)
 	s->session.phase = PHASE_FORMATION;
 	if ((c = try_join(s, "S100", 35, 0, &p)) == NULL)
 		fail("listed driver could not rejoin the race");
+	else
+		leave(s, c, p);
+	server_free(s);
+	free(s);
+
+	/* A teammate is new even after the other driver left the car. */
+	s = new_server();
+	write_cfg("entrylist.json", team_entrylist);
+	if (entrylist_load(s, dir) < 1)
+		fail("team entrylist.json did not load");
+	c = join(s, "S500", 35, 0, &p);
+	leave(s, c, p);
+	s->sessions[0].session_type = 10;
+	s->session.phase = PHASE_FORMATION;
+	if (try_join(s, "S501", 35, 0, &p) != NULL)
+		fail("first join of a teammate passed the race lock");
+	if ((c = try_join(s, "S500", 35, 0, &p)) == NULL)
+		fail("team driver could not rejoin the race");
 	else
 		leave(s, c, p);
 	server_free(s);

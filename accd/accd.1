@@ -153,7 +153,8 @@ fan-out CPU for up to 75 s of stale standings on slow clients.
 Default 0 (race locked, matching the exe isRaceLocked default).
 When 0, fresh handshakes during an active race are rejected with
 REJECT_BAD_SESSION; 1 allows them.
-Returning drivers (matching Steam ID) always pass.
+Drivers returning to a car they drove (matching Steam ID) always
+pass; an entry list driver's first join does not.
 .Va isRaceLocked
 overrides this when present.
 .It Va formationLapType
