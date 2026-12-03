@@ -760,8 +760,14 @@ dispatch_udp(struct Server *s, const struct sockaddr_in *peer,
 		/* Mirror FUN_140027f80:246 -- exe gates 0x5e on CONN_AUTH. */
 		if (src != NULL && src->state != CONN_AUTH)
 			return;
+		/*
+		 * A shadow-banned driver's actions never reach others, and
+		 * a monitor has no driver to report latency for.
+		 */
+		if (src != NULL && (src->hellbanned || src->is_smpr))
+			return;
 		if (enable_chat == 1 && src != NULL && dst != NULL &&
-		    !dst->is_smpr) {
+		    dst->state == CONN_AUTH && !dst->is_smpr) {
 			char body_txt[96];
 			const char *from = "?";
 			struct ByteBuf out;
