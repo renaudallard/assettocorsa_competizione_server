@@ -505,6 +505,8 @@ advertised slot count stays at `maxCarSlots`.
 ```
 
 Session types: `P` (Practice), `Q` (Qualifying), `R` (Race).
+At least one `P` or `Q` session is required; like the stock server,
+`accd` refuses to start with an empty or race-only list.
 
 `preRaceWaitingTimeSeconds` sets the pre-session countdown before the
 **race** only; practice and qualifying use a fixed 3 s pre-session

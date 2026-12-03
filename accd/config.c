@@ -823,11 +823,10 @@ config_load(struct Server *s, const char *cfg_dir)
 	 * "There must be at least one non-Race-Session configured. Server
 	 * will close." and exit(1)s (FUN_140023700).  A Practice (0) or
 	 * Qualify (4) session must precede the Race (10) so a grid can form.
-	 * session_count is 0 when no event.json was loaded; that is left to
-	 * the existing empty-session handling, so validate only when sessions
-	 * were configured.
+	 * An empty list fails the same way, as in the exe's loop: with no
+	 * session the server would reset the weekend on every tick.
 	 */
-	if (s->session_count > 0) {
+	{
 		int has_non_race = 0;
 		int i;
 
@@ -840,9 +839,12 @@ config_load(struct Server *s, const char *cfg_dir)
 		if (!has_non_race) {
 			log_kunos("==ERR: There must be at least one "
 			    "non-Race-Session configured. Server will close.");
-			log_err("event.json: race-only weekend rejected; "
-			    "configure at least one Practice or Qualify "
-			    "session");
+			if (s->session_count == 0)
+				log_err("event.json: no sessions configured");
+			else
+				log_err("event.json: race-only weekend "
+				    "rejected; configure at least one "
+				    "Practice or Qualify session");
 			return -1;
 		}
 	}
