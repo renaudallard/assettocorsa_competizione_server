@@ -186,7 +186,8 @@ static const int seccomp_allow[] = {
 	/* rpath */
 	SCMP_SYS(openat), SCMP_SYS(open),
 	SCMP_SYS(pread64), SCMP_SYS(readlinkat),
-	SCMP_SYS(statx), SCMP_SYS(getdents64),
+	/* stat(2) is SYS_stat on x86_64 musl and glibc < 2.33. */
+	SCMP_SYS(stat), SCMP_SYS(statx), SCMP_SYS(getdents64),
 	SCMP_SYS(faccessat), SCMP_SYS(faccessat2),
 
 	/* wpath */
