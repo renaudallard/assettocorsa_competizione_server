@@ -1571,35 +1571,18 @@ tick_run(struct Server *s)
 					(void)results_write(s);
 				/*
 				 * dumpEntryList = 1: snapshot the entry
-				 * list with each car's final position
-				 * baked into defaultGridPosition.  Useful
-				 * after Quali so operators can use the
-				 * file to seed the next race's grid via an
-				 * external workflow; harmless after P/R.
+				 * list with each car's final position as
+				 * its defaultGridPosition, so operators can
+				 * seed a later grid from the file.  Only the
+				 * file gets the positions: the cars keep
+				 * their entry values, which grid a race
+				 * that has no qualifying.
 				 */
 				if (s->dump_entry_list) {
-					int ci;
-					for (ci = 0; ci < ACC_MAX_CARS; ci++) {
-						struct CarEntry *cc =
-						    &s->cars[ci];
-						if (cc->driver_count == 0)
-							continue;
-						/*
-						 * race.position is 1-based;
-						 * default_grid_position is
-						 * 0-based, so drop one.  The
-						 * guard keeps it non-negative.
-						 */
-						if (cc->race.position >= 1)
-							cc->default_grid_position
-							    = cc->race.position - 1;
-					}
-					{
-						char path[64];
+					char path[64];
 
-						(void)entrylist_save(s, path,
-						    sizeof(path));
-					}
+					(void)entrylist_save(s, 1, path,
+					    sizeof(path));
 				}
 				s->session.results_written = 1;
 				/*

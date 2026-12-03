@@ -502,19 +502,31 @@ entry_in_use(const struct Server *s, int i)
 }
 
 /*
+ * 0-based grid position to dump for slot i: its finishing position
+ * when asked for and it has one, else its entry value.
+ */
+static int
+slot_grid_position(const struct CarEntry *car, int finish)
+{
+	if (finish && car->race.position >= 1)
+		return car->race.position - 1;
+	return car->default_grid_position;
+}
+
+/*
  * Grid position of the entry held by slot i.  Each driver of a team
  * has a slot and a car of their own, whether still on the server or
  * not, so take the best position any of them reached.
  */
 static int
-entry_grid_position(const struct Server *s, int i)
+entry_grid_position(const struct Server *s, int i, int finish)
 {
-	int j, g, best = s->cars[i].default_grid_position;
+	int j, g, best = slot_grid_position(&s->cars[i], finish);
 
 	if (s->cars[i].team_entry_id != i)
 		return best;
 	for (j = 0; j < ACC_MAX_CARS; j++) {
-		g = s->cars[j].default_grid_position;
+		g = slot_grid_position(&s->cars[j], finish);
 		if (j != i && s->cars[j].team_entry_id == i && g >= 0 &&
 		    (best < 0 || g < best))
 			best = g;
@@ -523,7 +535,8 @@ entry_grid_position(const struct Server *s, int i)
 }
 
 int
-entrylist_save(const struct Server *s, char *path, size_t pathsz)
+entrylist_save(const struct Server *s, int finish, char *path,
+    size_t pathsz)
 {
 	char tmp_path[520];
 	char ts[32];
@@ -570,7 +583,7 @@ entrylist_save(const struct Server *s, char *path, size_t pathsz)
 		    : (int)car->forced_car_model);
 		fprintf(fp, "      \"overrideCarModelForCustomCar\": %d,\n",
 		    (int)car->override_car_model_custom);
-		grid = entry_grid_position(s, i);
+		grid = entry_grid_position(s, i, finish);
 		fprintf(fp, "      \"defaultGridPosition\": %d,\n",
 		    grid < 0 ? 0 : grid + 1);
 		/*

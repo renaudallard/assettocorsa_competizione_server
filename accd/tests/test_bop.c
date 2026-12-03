@@ -340,7 +340,7 @@ entrylist_server(void)
 	expect(s, c0, -12, 0.04f, "admin override");
 
 	/* The saved entry list keeps the entry values. */
-	if (entrylist_save(s, saved_path, sizeof(saved_path)) < 0)
+	if (entrylist_save(s, 0, saved_path, sizeof(saved_path)) < 0)
 		fail("entrylist_save");
 	/* A dump in a second that already has one gets a name of its own. */
 	if (results_new_path(taken, sizeof(taken), "000101_000000",
@@ -484,7 +484,7 @@ team_dump_grid(void)
 	s->cars[sa].default_grid_position = 8;
 	s->cars[sb].default_grid_position = 3;
 	leave(s, a, pa);
-	if (entrylist_save(s, saved_path, sizeof(saved_path)) < 0)
+	if (entrylist_save(s, 0, saved_path, sizeof(saved_path)) < 0)
 		fail("team entrylist_save");
 	snprintf(path, sizeof(path), "%s/entrylist.json", dir);
 	if (rename(saved_path, path) < 0)
@@ -496,7 +496,7 @@ team_dump_grid(void)
 	free(saved);
 	/* The driver who left had the better finish. */
 	s->cars[sa].default_grid_position = 1;
-	if (entrylist_save(s, saved_path, sizeof(saved_path)) < 0)
+	if (entrylist_save(s, 0, saved_path, sizeof(saved_path)) < 0)
 		fail("team entrylist_save");
 	if (rename(saved_path, path) < 0)
 		fail("rename saved team entry list");
@@ -506,6 +506,43 @@ team_dump_grid(void)
 		fail("team dump missed the car that left");
 	free(saved);
 	leave(s, b, pb);
+	server_free(s);
+	free(s);
+}
+
+/*
+ * A dump after a session writes each car's finishing position, but
+ * the car keeps its entry value: a race with no qualifying is gridded
+ * from it.
+ */
+static void
+finish_dump_grid(void)
+{
+	struct Server *s = new_server(), *saved;
+	struct Conn *c;
+	char path[64], saved_path[64];
+	int p, slot, before;
+
+	write_cfg("entrylist.json", entrylist);
+	if (entrylist_load(s, dir) != 4)
+		fail("entrylist.json did not load");
+	c = join(s, "S100", 35, 0, &p);
+	slot = c->car_id;
+	before = s->cars[slot].default_grid_position;
+	s->cars[slot].race.position = 3;
+	if (entrylist_save(s, 1, saved_path, sizeof(saved_path)) < 0)
+		fail("finish entrylist_save");
+	if (s->cars[slot].default_grid_position != before)
+		fail("finish dump changed the car's defaultGridPosition");
+	snprintf(path, sizeof(path), "%s/entrylist.json", dir);
+	if (rename(saved_path, path) < 0)
+		fail("rename finish entry list");
+	saved = new_server();
+	if (entrylist_load(saved, dir) != 1 ||
+	    saved->cars[0].default_grid_position != 2)
+		fail("finish dump did not write the finishing position");
+	free(saved);
+	leave(s, c, p);
 	server_free(s);
 	free(s);
 }
@@ -587,6 +624,7 @@ main(void)
 	open_server();
 	race_locked_entry();
 	team_dump_grid();
+	finish_dump_grid();
 	padded_car_info();
 	duplicate_race_number();
 	cleanup();

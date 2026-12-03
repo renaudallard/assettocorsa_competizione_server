@@ -46,10 +46,13 @@ int	entrylist_load(struct Server *s, const char *cfg_dir);
 /*
  * Write the cars on the server to results/<time>_entrylist.json, like
  * the exe (FUN_14001d0a0), for /manual entrylist and dumpEntryList.
+ * With finish set, each car's finishing position is written as its
+ * defaultGridPosition; the cars themselves are left alone.
  * cfg/entrylist.json is never touched.  The file name is stored in
  * path.  Returns 0 on success, -1 on I/O error.
  */
-int	entrylist_save(const struct Server *s, char *path, size_t pathsz);
+int	entrylist_save(const struct Server *s, int finish, char *path,
+	    size_t pathsz);
 
 /*
  * Read cfg_dir/bop.json (handbook §VI.3) into s->bop[], range-clamp,

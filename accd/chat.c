@@ -1485,7 +1485,7 @@ chat_process(struct Server *s, struct Conn *c, const char *text)
 		} else {
 			char path[64], msg[96];
 
-			if (entrylist_save(s, path, sizeof(path)) == 0) {
+			if (entrylist_save(s, 0, path, sizeof(path)) == 0) {
 				snprintf(msg, sizeof(msg),
 				    "Saved entry list to %s", path);
 				chat_reply(s, c, msg, 4);
