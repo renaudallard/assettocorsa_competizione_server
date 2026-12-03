@@ -501,6 +501,27 @@ entry_in_use(const struct Server *s, int i)
 	return 0;
 }
 
+/*
+ * Grid position of the entry held by slot i.  Each driver of a team
+ * has a slot and a car of their own, whether still on the server or
+ * not, so take the best position any of them reached.
+ */
+static int
+entry_grid_position(const struct Server *s, int i)
+{
+	int j, g, best = s->cars[i].default_grid_position;
+
+	if (s->cars[i].team_entry_id != i)
+		return best;
+	for (j = 0; j < ACC_MAX_CARS; j++) {
+		g = s->cars[j].default_grid_position;
+		if (j != i && s->cars[j].team_entry_id == i && g >= 0 &&
+		    (best < 0 || g < best))
+			best = g;
+	}
+	return best;
+}
+
 int
 entrylist_save(const struct Server *s, char *path, size_t pathsz)
 {
@@ -523,7 +544,7 @@ entrylist_save(const struct Server *s, char *path, size_t pathsz)
 	fputs("{\n  \"entries\": [\n", fp);
 	for (i = 0; i < ACC_MAX_CARS; i++) {
 		const struct CarEntry *car = &s->cars[i];
-		int d;
+		int d, grid;
 		char buf[512];
 
 		/*
@@ -549,9 +570,9 @@ entrylist_save(const struct Server *s, char *path, size_t pathsz)
 		    : (int)car->forced_car_model);
 		fprintf(fp, "      \"overrideCarModelForCustomCar\": %d,\n",
 		    (int)car->override_car_model_custom);
+		grid = entry_grid_position(s, i);
 		fprintf(fp, "      \"defaultGridPosition\": %d,\n",
-		    car->default_grid_position < 0 ? 0
-		    : car->default_grid_position + 1);
+		    grid < 0 ? 0 : grid + 1);
 		/*
 		 * The entrylist values, not the live ones: bop.json and
 		 * admin commands would otherwise be folded into the file

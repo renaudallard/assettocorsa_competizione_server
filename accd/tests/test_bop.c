@@ -460,6 +460,56 @@ race_locked_entry(void)
 	free(s);
 }
 
+/*
+ * A team entry is dumped with the best grid position among its cars,
+ * whichever of the drivers left.
+ */
+static void
+team_dump_grid(void)
+{
+	struct Server *s = new_server(), *saved;
+	struct Conn *a, *b;
+	char path[64], saved_path[64];
+	int pa, pb, sa, sb;
+
+	write_cfg("entrylist.json", team_entrylist);
+	if (entrylist_load(s, dir) < 1)
+		fail("team entrylist.json did not load");
+	a = join(s, "S500", 35, 0, &pa);
+	b = join(s, "S501", 35, 0, &pb);
+	sa = a->car_id;
+	sb = b->car_id;
+	if (sa == sb)
+		fail("teammates share a slot");
+	s->cars[sa].default_grid_position = 8;
+	s->cars[sb].default_grid_position = 3;
+	leave(s, a, pa);
+	if (entrylist_save(s, saved_path, sizeof(saved_path)) < 0)
+		fail("team entrylist_save");
+	snprintf(path, sizeof(path), "%s/entrylist.json", dir);
+	if (rename(saved_path, path) < 0)
+		fail("rename saved team entry list");
+	saved = new_server();
+	if (entrylist_load(saved, dir) < 1 ||
+	    saved->cars[0].default_grid_position != 3)
+		fail("team dump missed the teammate still on the server");
+	free(saved);
+	/* The driver who left had the better finish. */
+	s->cars[sa].default_grid_position = 1;
+	if (entrylist_save(s, saved_path, sizeof(saved_path)) < 0)
+		fail("team entrylist_save");
+	if (rename(saved_path, path) < 0)
+		fail("rename saved team entry list");
+	saved = new_server();
+	if (entrylist_load(saved, dir) < 1 ||
+	    saved->cars[0].default_grid_position != 1)
+		fail("team dump missed the car that left");
+	free(saved);
+	leave(s, b, pb);
+	server_free(s);
+	free(s);
+}
+
 /* Bytes a client appends after its CarInfo never reach the welcome. */
 static size_t
 spawn_def_len(struct Server *s, struct Conn *c)
@@ -536,6 +586,7 @@ main(void)
 	entrylist_server();
 	open_server();
 	race_locked_entry();
+	team_dump_grid();
 	padded_car_info();
 	duplicate_race_number();
 	cleanup();
