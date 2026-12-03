@@ -1543,9 +1543,11 @@ tick_run(struct Server *s)
 					 */
 					if (!car->used)
 						continue;
+					/* At most 100: the leader scan covers
+					 * this car too. */
 					pct = leader_laps > 0
-					    ? (car->race.lap_count * 100)
-					      / leader_laps : 0;
+					    ? (int)((int64_t)car->race.lap_count
+					      * 100 / leader_laps) : 0;
 					ratings_on_race_end(s,
 					    car->drivers[0].steam_id, pct,
 					    car->race.disqualified);

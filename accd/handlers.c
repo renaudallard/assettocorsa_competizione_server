@@ -571,7 +571,9 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			/* Persist the lap-states word for the 0x36 status
 			 * field and the 0x3c relay. */
 			race->car_field = car_field;
-			race->lap_count++;
+			/* Laps come from the client, so saturate. */
+			if (race->lap_count < INT32_MAX)
+				race->lap_count++;
 		}
 		/* Track last completed lap for 0x36 display: include cut laps
 		 * and pit-exit out-laps; skip only the formation out-lap. */
