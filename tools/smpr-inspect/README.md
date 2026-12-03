@@ -78,7 +78,7 @@ smpr-inspect.py acc.example.com:9232 -o json | \
 
 ## Requirements
 
-Python 3.7+ (stdlib only).  No `pip install` needed.
+Python 3.10+ (stdlib only).  No `pip install` needed.
 
 ## Compatibility
 

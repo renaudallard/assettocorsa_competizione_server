@@ -753,7 +753,7 @@ commands remain available via in-game chat after `/admin <password>`.
 
 `tools/smpr-inspect/smpr-inspect.py` is a drop-in CLI client that
 speaks accd's ServerMonitor protobuf side-channel.  Stdlib-only
-Python 3 — no `pip install` needed.
+Python 3.10 or later — no `pip install` needed.
 
 ```sh
 # Live tail (default text output, ~per-tick updates):
