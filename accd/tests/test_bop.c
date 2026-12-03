@@ -5,7 +5,8 @@
  * the lines never add up twice and an admin /ballast or /restrictor
  * lasts only until the car rejoins. /manual entrylist saves the
  * entrylist values, not the live ones. A listed driver's first join
- * still faces the race lock.
+ * still faces the race lock, and bytes after a client's CarInfo are
+ * not echoed to other clients.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -33,6 +34,8 @@ volatile sig_atomic_t g_stop;
 
 static int failed;
 static char dir[] = "tests/test_bop.XXXXXX";
+/* Bytes a client appends after its CarInfo. */
+static size_t join_pad;
 
 static const char entrylist[] =
     "{\"entries\": [\n"
@@ -184,7 +187,7 @@ try_join(struct Server *s, const char *steam, uint8_t model, int32_t rnum,
 	for (i = 0; i < 5; i++)
 		(void)wr_u8(&bb, 0);
 	/* The server takes the short probe format at 200 bytes or less. */
-	while (bb.wpos <= 200)
+	while (bb.wpos <= 200 + join_pad)
 		(void)wr_u8(&bb, 0);
 
 	(void)handshake_handle(s, c, bb.data, bb.wpos);
@@ -420,6 +423,40 @@ race_locked_entry(void)
 	free(s);
 }
 
+/* Bytes a client appends after its CarInfo never reach the welcome. */
+static size_t
+spawn_def_len(struct Server *s, struct Conn *c)
+{
+	struct ByteBuf bb;
+	size_t n;
+
+	bb_init(&bb);
+	if (write_spawn_def(&bb, s, c->car_id) < 0)
+		fail("no spawnDef");
+	n = bb.wpos;
+	bb_free(&bb);
+	return n;
+}
+
+static void
+padded_car_info(void)
+{
+	struct Server *s = new_server();
+	struct Conn *plain, *padded;
+	int p0, p1;
+
+	plain = join(s, "S400", 35, 40, &p0);
+	join_pad = 8000;
+	padded = join(s, "S401", 35, 41, &p1);
+	join_pad = 0;
+	if (spawn_def_len(s, padded) != spawn_def_len(s, plain))
+		fail("padding after CarInfo was echoed in the spawnDef");
+	leave(s, plain, p0);
+	leave(s, padded, p1);
+	server_free(s);
+	free(s);
+}
+
 static void
 duplicate_race_number(void)
 {
@@ -462,6 +499,7 @@ main(void)
 	entrylist_server();
 	open_server();
 	race_locked_entry();
+	padded_car_info();
 	duplicate_race_number();
 	cleanup();
 	if (failed)

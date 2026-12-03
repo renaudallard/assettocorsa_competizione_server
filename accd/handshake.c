@@ -2549,6 +2549,15 @@ handshake_handle(struct Server *s, struct Conn *c,
 			 * verbatim.  The reader is now one past the cup byte.
 			 */
 			hs_echo_derive_cup(c, (size_t)rd_remaining(&r), cat);
+			/*
+			 * CarInfo ends with four more u8 after the cup
+			 * (FUN_1401177e0 +0xf2/+0xf4/+0xf5/+0xf6).  The
+			 * welcome echoes the rest of hs_echo as the CarInfo
+			 * of this car to every joiner, so drop whatever a
+			 * client appends after it.
+			 */
+			if (c->hs_echo != NULL && rd_remaining(&r) > 4)
+				c->hs_echo_len -= rd_remaining(&r) - 4;
 		} else {
 			/*
 			 * Simple format (probe / test client):
