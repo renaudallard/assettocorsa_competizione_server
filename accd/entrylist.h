@@ -44,13 +44,12 @@
 int	entrylist_load(struct Server *s, const char *cfg_dir);
 
 /*
- * Write the current Server.cars[] to cfg_dir/entrylist.json as
- * UTF-8 JSON.  Intended for the /manual entrylist admin command
- * — captures the live entry list so the next server restart
- * reproduces the current car/driver lineup.  Returns 0 on success,
- * -1 on I/O error.
+ * Write the cars on the server to results/<time>_entrylist.json, like
+ * the exe (FUN_14001d0a0), for /manual entrylist and dumpEntryList.
+ * cfg/entrylist.json is never touched.  The file name is stored in
+ * path.  Returns 0 on success, -1 on I/O error.
  */
-int	entrylist_save(const struct Server *s, const char *cfg_dir);
+int	entrylist_save(const struct Server *s, char *path, size_t pathsz);
 
 /*
  * Read cfg_dir/bop.json (handbook §VI.3) into s->bop[], range-clamp,

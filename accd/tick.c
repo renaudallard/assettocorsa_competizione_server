@@ -1593,7 +1593,12 @@ tick_run(struct Server *s)
 							cc->default_grid_position
 							    = cc->race.position - 1;
 					}
-					(void)entrylist_save(s, s->cfg_dir);
+					{
+						char path[64];
+
+						(void)entrylist_save(s, path,
+						    sizeof(path));
+					}
 				}
 				s->session.results_written = 1;
 				/*

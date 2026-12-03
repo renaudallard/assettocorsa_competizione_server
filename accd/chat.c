@@ -1476,18 +1476,19 @@ chat_process(struct Server *s, struct Conn *c, const char *text)
 		/*
 		 * accServer.exe rejects this on "public servers"
 		 * (register_to_lobby = 1) via FUN_140025170.  Match that
-		 * posture: a public lobby server should not overwrite
-		 * its curated entrylist.json from a live session.
+		 * posture.
 		 */
 		if (s->register_to_lobby) {
 			chat_reply(s, c,
 			    "Entry list cannot be saved on public servers",
 			    4);
 		} else {
-			if (entrylist_save(s, s->cfg_dir) == 0) {
-				chat_reply(s, c,
-				    "Saved entry list to cfg/entrylist.json",
-				    4);
+			char path[64], msg[96];
+
+			if (entrylist_save(s, path, sizeof(path)) == 0) {
+				snprintf(msg, sizeof(msg),
+				    "Saved entry list to %s", path);
+				chat_reply(s, c, msg, 4);
 			} else {
 				chat_reply(s, c,
 				    "Failed to save entry list", 4);

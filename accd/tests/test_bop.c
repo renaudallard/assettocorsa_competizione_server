@@ -273,6 +273,7 @@ entrylist_server(void)
 {
 	struct Server *s, *saved;
 	struct Conn *c0, *c1, *c2, *c3;
+	char path[64], saved_path[64];
 	int p0, p1, p2, p3, pold;
 
 	s = new_server();
@@ -313,8 +314,11 @@ entrylist_server(void)
 	expect(s, c0, -12, 0.04f, "admin override");
 
 	/* The saved entry list keeps the entry values. */
-	if (entrylist_save(s, dir) < 0)
+	if (entrylist_save(s, saved_path, sizeof(saved_path)) < 0)
 		fail("entrylist_save");
+	snprintf(path, sizeof(path), "%s/entrylist.json", dir);
+	if (rename(saved_path, path) < 0)
+		fail("rename saved entry list");
 	saved = new_server();
 	if (entrylist_load(saved, dir) != 4)
 		fail("saved entrylist.json did not load");

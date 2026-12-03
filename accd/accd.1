@@ -400,8 +400,10 @@ Freeze the preparation phase so no new drivers can join until
 Release
 .Dq /lockprep .
 .It /manual entrylist
-Save the current roster as
-.Pa cfg/entrylist.json .
+Save the cars on the server as
+.Pa results/YYMMDD_HHMMSS_entrylist.json .
+.Pa cfg/entrylist.json
+is left alone.
 .It /manual start
 Manually start the session when the schedule has not yet triggered.
 .It /controllers , /controller Ar car#

@@ -42,6 +42,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "entrylist.h"
@@ -479,15 +480,47 @@ json_escape(char *out, size_t outsz, const char *s)
 		out[outsz - 1] = '\0';
 }
 
-int
-entrylist_save(const struct Server *s, const char *cfg_dir)
+/*
+ * A car is on the server when its slot is in use.  A team entry is
+ * when any of its slots is: the anchor holds the entry, but the driver
+ * in it may be the one who is away.
+ */
+static int
+entry_in_use(const struct Server *s, int i)
 {
-	char path[512];
-	char tmp_path[520];
-	FILE *fp;
-	int i, first_entry = 1;
+	int j;
 
-	snprintf(path, sizeof(path), "%s/entrylist.json", cfg_dir);
+	if (s->cars[i].used)
+		return 1;
+	if (s->cars[i].team_entry_id != i)
+		return 0;
+	for (j = 0; j < ACC_MAX_CARS; j++)
+		if (s->cars[j].used && s->cars[j].team_entry_id == i)
+			return 1;
+	return 0;
+}
+
+int
+entrylist_save(const struct Server *s, char *path, size_t pathsz)
+{
+	char tmp_path[520];
+	char ts[32];
+	struct tm tm;
+	time_t now;
+	FILE *fp;
+	int i, n, first_entry = 1;
+
+	if (mkdir("results", 0755) < 0 && errno != EEXIST) {
+		log_warn("entrylist_save: mkdir results: %s",
+		    strerror(errno));
+		return -1;
+	}
+	now = time(NULL);
+	localtime_r(&now, &tm);
+	strftime(ts, sizeof(ts), "%y%m%d_%H%M%S", &tm);
+	n = snprintf(path, pathsz, "results/%s_entrylist.json", ts);
+	if (n < 0 || (size_t)n >= pathsz)
+		return -1;
 	fp = atomic_open(tmp_path, sizeof(tmp_path), path,
 	    "entrylist_save");
 	if (fp == NULL)
@@ -498,8 +531,6 @@ entrylist_save(const struct Server *s, const char *cfg_dir)
 		int d;
 		char buf[512];
 
-		if (!car->used)
-			continue;
 		/*
 		 * Team-entry companion slots share the anchor's entry-
 		 * level fields (raceNumber, car_model, drivers[], ...).
@@ -509,6 +540,8 @@ entrylist_save(const struct Server *s, const char *cfg_dir)
 		 * companion.
 		 */
 		if (car->team_entry_id >= 0 && car->team_entry_id != i)
+			continue;
+		if (!entry_in_use(s, i))
 			continue;
 		if (!first_entry)
 			fputs(",\n", fp);
@@ -541,8 +574,7 @@ entrylist_save(const struct Server *s, const char *cfg_dir)
 			json_escape(buf, sizeof(buf), car->custom_car);
 			fprintf(fp, "      \"customCar\": \"%s\",\n", buf);
 		}
-		fprintf(fp, "      \"overrideDriverInfo\": %d,\n",
-		    car->used ? 1 : 0);
+		fputs("      \"overrideDriverInfo\": 1,\n", fp);
 		fprintf(fp, "      \"isServerAdmin\": %d,\n",
 		    car->is_server_admin ? 1 : 0);
 		fputs("      \"drivers\": [\n", fp);
