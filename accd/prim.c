@@ -251,19 +251,20 @@ rd_can_str_a(const struct Reader *r)
 int
 rd_str_a(struct Reader *r, char **out)
 {
+	const unsigned char *start = r->p;
 	uint8_t cnt;
 	char *buf, *p;
 	size_t alloc, used, i;
 
 	if (rd_u8(r, &cnt) < 0)
 		return -1;
-	if (rd_remaining(r) < (size_t)cnt * 4)
-		return -1;
 	/* Worst case: 4 UTF-8 bytes per code point + NUL. */
 	alloc = (size_t)cnt * 4 + 1;
-	buf = malloc(alloc);
-	if (buf == NULL)
+	if (rd_remaining(r) < (size_t)cnt * 4 ||
+	    (buf = malloc(alloc)) == NULL) {
+		r->p = start;
 		return -1;
+	}
 	p = buf;
 	used = 0;
 	for (i = 0; i < cnt; i++) {
@@ -273,6 +274,7 @@ rd_str_a(struct Reader *r, char **out)
 
 		if (rd_u32(r, &cp) < 0) {
 			free(buf);
+			r->p = start;
 			return -1;
 		}
 		/*
@@ -324,20 +326,20 @@ rd_str_b(struct Reader *r, char **out)
 	 * server into transient multi-MB spikes.
 	 */
 	enum { RD_STR_B_MAX = 4096 };
+	const unsigned char *start = r->p;
 	uint16_t units;
 	char *buf;
 	size_t alloc, used, i;
 
 	if (rd_u16(r, &units) < 0)
 		return -1;
-	if (units > RD_STR_B_MAX)
-		return -1;
-	if (rd_remaining(r) < (size_t)units * 2)
-		return -1;
 	alloc = (size_t)units * 3 + 1;
-	buf = malloc(alloc);
-	if (buf == NULL)
+	if (units > RD_STR_B_MAX ||
+	    rd_remaining(r) < (size_t)units * 2 ||
+	    (buf = malloc(alloc)) == NULL) {
+		r->p = start;
 		return -1;
+	}
 	used = 0;
 	for (i = 0; i < units; i++) {
 		uint16_t u = 0;
@@ -347,6 +349,7 @@ rd_str_b(struct Reader *r, char **out)
 
 		if (rd_u16(r, &u) < 0) {
 			free(buf);
+			r->p = start;
 			return -1;
 		}
 		cp = u;
@@ -374,17 +377,17 @@ rd_str_b(struct Reader *r, char **out)
 int
 rd_str_raw(struct Reader *r, char **out)
 {
+	const unsigned char *start = r->p;
 	uint16_t n;
 	char *buf;
 	size_t i;
 
 	if (rd_u16(r, &n) < 0)
 		return -1;
-	if (rd_remaining(r) < n)
+	if (rd_remaining(r) < n || (buf = malloc((size_t)n + 1)) == NULL) {
+		r->p = start;
 		return -1;
-	buf = malloc((size_t)n + 1);
-	if (buf == NULL)
-		return -1;
+	}
 	for (i = 0; i < n; i++) {
 		unsigned char b = r->p[i];
 		/* C0 controls + DEL -> '?'; see rd_str_a for rationale. */
