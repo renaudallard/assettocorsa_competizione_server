@@ -402,7 +402,8 @@ Release
 .Dq /lockprep .
 .It /manual entrylist
 Save the cars on the server as
-.Pa results/YYMMDD_HHMMSS_entrylist.json .
+.Pa results/YYMMDD_HHMMSS_entrylist.json ,
+with a _2, _3, ... suffix when that second already has one.
 .Pa cfg/entrylist.json
 is left alone.
 .It /manual start
@@ -465,7 +466,10 @@ A car keeps its car id for the whole event, also after its driver
 leaves, so its laps and results row stay with the driver who drove it.
 Also hosts the per-session latency CSVs when
 .Va writeLatencyFileDumps
-is enabled.
+is enabled, and the entry list dumps of
+.Va dumpEntryList
+and
+.Ic /manual entrylist .
 .El
 .Sh EXIT STATUS
 .Ex -std

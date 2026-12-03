@@ -27,6 +27,7 @@
 #include "io.h"
 #include "msg.h"
 #include "prim.h"
+#include "results.h"
 #include "state.h"
 
 /* Defined in main.c, which the unit tests do not link. */
@@ -297,7 +298,8 @@ entrylist_server(void)
 {
 	struct Server *s, *saved;
 	struct Conn *c0, *c1, *c2, *c3;
-	char path[64], saved_path[64];
+	char path[64], saved_path[64], taken[64];
+	FILE *fp;
 	int p0, p1, p2, p3, pold;
 
 	s = new_server();
@@ -340,6 +342,17 @@ entrylist_server(void)
 	/* The saved entry list keeps the entry values. */
 	if (entrylist_save(s, saved_path, sizeof(saved_path)) < 0)
 		fail("entrylist_save");
+	/* A dump in a second that already has one gets a name of its own. */
+	if (results_new_path(taken, sizeof(taken), "000101_000000",
+	    "entrylist") < 0 ||
+	    strcmp(taken, "results/000101_000000_entrylist.json") != 0 ||
+	    (fp = fopen(taken, "w")) == NULL || fclose(fp) == EOF)
+		fail("results_new_path");
+	if (results_new_path(path, sizeof(path), "000101_000000",
+	    "entrylist") < 0 ||
+	    strcmp(path, "results/000101_000000_entrylist_2.json") != 0)
+		fail("second dump in the same second replaced the first");
+	(void)unlink(taken);
 	snprintf(path, sizeof(path), "%s/entrylist.json", dir);
 	if (rename(saved_path, path) < 0)
 		fail("rename saved entry list");

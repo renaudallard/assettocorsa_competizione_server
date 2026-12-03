@@ -1121,8 +1121,8 @@ struct Server {
 	int		dump_leaderboards;
 	int		dump_entry_list;	/* settings.json
 						 * dumpEntryList: write
-						 * cfg/entrylist.json at
-						 * each session COMPLETED
+						 * results/<ts>_entrylist.json
+						 * at each session COMPLETED
 						 * with final positions
 						 * baked into
 						 * defaultGridPosition. */

@@ -151,7 +151,7 @@ console.o: console.c chat.h state.h io.h lobby.h msg.h console.h log.h \
 dispatch.o: dispatch.c bcast.h state.h io.h lobby.h msg.h dispatch.h \
  handlers.h handshake.h log.h prim.h smpr.h tick.h
 entrylist.o: entrylist.c entrylist.h state.h io.h lobby.h msg.h json.h \
- log.h prim.h
+ log.h prim.h results.h
 handlers.o: handlers.c bcast.h state.h io.h lobby.h msg.h chat.h \
  handlers.h handshake.h log.h penalty.h prim.h ratings.h results.h \
  session.h tick.h

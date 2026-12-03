@@ -50,6 +50,7 @@
 #include "json.h"
 #include "log.h"
 #include "prim.h"
+#include "results.h"
 #include "state.h"
 
 #define EL_MAX_SIZE	(1u << 20)
@@ -508,18 +509,12 @@ entrylist_save(const struct Server *s, char *path, size_t pathsz)
 	struct tm tm;
 	time_t now;
 	FILE *fp;
-	int i, n, first_entry = 1;
+	int i, first_entry = 1;
 
-	if (mkdir("results", 0755) < 0 && errno != EEXIST) {
-		log_warn("entrylist_save: mkdir results: %s",
-		    strerror(errno));
-		return -1;
-	}
 	now = time(NULL);
 	localtime_r(&now, &tm);
 	strftime(ts, sizeof(ts), "%y%m%d_%H%M%S", &tm);
-	n = snprintf(path, pathsz, "results/%s_entrylist.json", ts);
-	if (n < 0 || (size_t)n >= pathsz)
+	if (results_new_path(path, pathsz, ts, "entrylist") < 0)
 		return -1;
 	fp = atomic_open(tmp_path, sizeof(tmp_path), path,
 	    "entrylist_save");

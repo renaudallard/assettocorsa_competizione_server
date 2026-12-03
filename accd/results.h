@@ -43,6 +43,14 @@
 int	results_write(struct Server *s);
 
 /*
+ * Make sure results/ exists and store a free name for a new
+ * results/<ts>_<kind>.json in path.  Returns 0, or -1 if the
+ * directory cannot be made or the name does not fit.
+ */
+int	results_new_path(char *path, size_t pathsz, const char *ts,
+	    const char *kind);
+
+/*
  * Append one completed lap to the per-session results log.  Called at
  * lap completion for every lap (valid and invalid) in completion order.
  * is_valid is the exe's results.json isValidForBest verdict.  Grows the

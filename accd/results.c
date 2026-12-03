@@ -206,10 +206,36 @@ results_laps_free(struct Server *s)
 	s->results_lap_overflow = 0;
 }
 
+/*
+ * Two files of the same kind written in the same wall-clock second
+ * (admin DQ chain, force advance) would replace one another through
+ * the atomic_open rename, so append "_2", "_3", ... until the name is
+ * free.
+ */
+int
+results_new_path(char *path, size_t pathsz, const char *ts,
+    const char *kind)
+{
+	struct stat sb;
+	int n, suffix;
+
+	if (mkdir("results", 0755) < 0 && errno != EEXIST) {
+		log_warn("results: mkdir results: %s", strerror(errno));
+		return -1;
+	}
+	n = snprintf(path, pathsz, "results/%s_%s.json", ts, kind);
+	for (suffix = 2; n >= 0 && (size_t)n < pathsz && suffix < 100 &&
+	    stat(path, &sb) == 0; suffix++)
+		n = snprintf(path, pathsz, "results/%s_%s_%d.json", ts, kind,
+		    suffix);
+	if (n < 0 || (size_t)n >= pathsz)
+		return -1;
+	return 0;
+}
+
 int
 results_write(struct Server *s)
 {
-	char dir[256];
 	char path[512];
 	char tmp_path[520];
 	char ts[32];
@@ -235,33 +261,12 @@ results_write(struct Server *s)
 		return 0;
 	}
 
-	/* Ensure results/ directory exists. */
-	snprintf(dir, sizeof(dir), "results");
-	if (mkdir(dir, 0755) < 0 && errno != EEXIST) {
-		log_warn("results: mkdir %s: %s", dir, strerror(errno));
-		return -1;
-	}
-
 	now = time(NULL);
 	localtime_r(&now, &tm);
 	strftime(ts, sizeof(ts), "%Y%m%d_%H%M%S", &tm);
-	snprintf(path, sizeof(path), "%s/%s_%s.json",
-	    dir, ts, session_type_str(st, stype_buf, sizeof(stype_buf)));
-	/*
-	 * Two sessions of the same type closing in the same wall-clock
-	 * second (admin DQ chain, force advance) used to overwrite the
-	 * earlier file via the atomic_open rename.  If the file already
-	 * exists, append "_2", "_3", ... until a free name turns up.
-	 */
-	{
-		struct stat sb;
-		int suffix;
-
-		for (suffix = 2; suffix < 100 && stat(path, &sb) == 0;
-		    suffix++)
-			snprintf(path, sizeof(path), "%s/%s_%s_%d.json",
-			    dir, ts, session_type_str(st, stype_buf, sizeof(stype_buf)), suffix);
-	}
+	if (results_new_path(path, sizeof(path), ts,
+	    session_type_str(st, stype_buf, sizeof(stype_buf))) < 0)
+		return -1;
 
 	f = atomic_open(tmp_path, sizeof(tmp_path), path, "results");
 	if (f == NULL)
