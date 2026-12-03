@@ -119,6 +119,13 @@ main(void)
 	expect(s->cars[c].car_id == ACC_CAR_ID_BASE + ACC_MAX_CARS + 4,
 	    "wrapped counter skips ids in use");
 
+	/* An entry list slot gives way last, even one never driven. */
+	leave(s, 5, 0);
+	s->cars[5].entry_item = 1;
+	leave(s, 6, 700);
+	expect(join(s, "K") == 6, "entry list slot gave way first");
+	expect(join(s, "L") == 5, "entry list slot gave way last");
+
 	server_free(s);
 	free(s);
 	if (failed)

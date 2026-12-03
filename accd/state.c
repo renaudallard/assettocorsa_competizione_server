@@ -605,15 +605,18 @@ server_new_car_id(struct Server *s)
 }
 
 /*
- * Order in which server_alloc_car gives up departed cars: one with no
- * row in the current session first, then the one whose driver left
- * longest ago.
+ * Order in which server_alloc_car gives up departed cars: entry list
+ * slots last, since the exe keeps its entry list apart from the cars
+ * and never loses one, then one with no row in the current session
+ * first, then the one whose driver left longest ago.
  */
 static int
 evict_before(const struct CarEntry *a, const struct CarEntry *b)
 {
 	int ra = car_in_standings(a), rb = car_in_standings(b);
 
+	if (a->entry_item != b->entry_item)
+		return b->entry_item;
 	if (ra != rb)
 		return rb;
 	return a->left_ms < b->left_ms;
@@ -627,7 +630,8 @@ evict_before(const struct CarEntry *a, const struct CarEntry *b)
  * the live cars (maxCarSlots, maxConnections) and the rest of the pool
  * holds departed cars. So a new car takes an empty slot first. When
  * there is none, it takes a departed car's slot under a new id,
- * preferring one with no row in the current session (evict_before):
+ * keeping entry list slots for last and preferring one with no row in
+ * the current session (evict_before):
  * the laps of the old car stay in the results log under its own id
  * instead of moving to the new driver. Only its row is lost, and only
  * when every departed car has one.
