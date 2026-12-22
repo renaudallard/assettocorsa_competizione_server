@@ -447,6 +447,11 @@ session_reset(struct Server *s, uint8_t session_index)
 			    car->used ? "" : ", zombie");
 		}
 		/*
+		 * The start trigger selects the first eligible car in race
+		 * order. Use the new grid before the first sector report.
+		 */
+		session_recompute_standings(s);
+		/*
 		 * Hand the finished grid to the clients now.  The exe emits
 		 * 0x3f from the session-completed branch of its tick
 		 * (FUN_14002f710:516, gated on the ending session type being
