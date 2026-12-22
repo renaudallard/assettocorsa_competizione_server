@@ -69,8 +69,27 @@ grid(int max_connections, int g[6])
 	car(s, 4, 1, 0);	/* connected, no result */
 	car(s, 5, 0, 5);	/* departed, P5 */
 	session_reset(s, 1);
+	expect(s->cars[3].race.position == 1 &&
+	    s->cars[2].race.position == 2 &&
+	    s->cars[4].race.position == 3,
+	    "formation order does not match the qualifying grid");
+	expect(s->cars[0].race.position == 0 &&
+	    s->cars[1].race.position == 0 &&
+	    s->cars[5].race.position == 0,
+	    "a departed car has a race position before the start");
 	for (i = 0; i < 6; i++)
 		g[i] = s->cars[i].race.grid_position;
+
+	/* Without qualifying, use the assigned grid for the new race. */
+	s->sessions[0].session_type = 0;
+	s->cars[2].default_grid_position = 1;
+	s->cars[3].default_grid_position = 2;
+	s->cars[4].default_grid_position = 0;
+	session_reset(s, 1);
+	expect(s->cars[4].race.position == 1 &&
+	    s->cars[2].race.position == 2 &&
+	    s->cars[3].race.position == 3,
+	    "formation order does not match the entry list grid");
 	server_free(s);
 	free(s);
 }
