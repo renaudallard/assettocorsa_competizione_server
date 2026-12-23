@@ -454,11 +454,11 @@ advertised slot count stays at `maxCarSlots`.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `password` | `""` | Required to join as a driver; empty means open. |
+| `password` | `""` | Required to join as a driver; empty means open.  As on the stock server, a listed server with a password counts as private: it keeps its own event rules, forced entry list, formation type and slot count. |
 | `adminPassword` | `""` | Used in-game via `/admin <pw>` to elevate to admin. The log shows `/admin [redacted]` instead of the attempt. |
 | `spectatorPassword` | `""` | Admits the client as a carless spectator: no car slot, excluded from the grid/leaderboard and driver count, but receives all broadcasts to watch. |
 | `allowAutoDQ` | `1` | `0` caps repeated-cutting escalation at a 30 s stop&go instead of disqualifying.  A failed DT/SG serve still disqualifies, matching the dedicated server (allowAutoDQ gates only the cutting force). |
-| `registerToLobby` | `0` | `1` lists the server publicly in the ACC browser. |
+| `registerToLobby` | `0` | `1` lists the server publicly in the ACC browser.  A listed server without a `password` is a *public server* unless it is a CP server; every other server is private. |
 | `lanDiscovery` | `1` | `0` closes the UDP 8999 discovery responder, so the server is invisible to the client's LAN and direct-IP find; it stays reachable via lobby registration or a known address and port. |
 | `useAsyncLeaderboard` | `0` | Leaderboard fan-out is event-driven (every standings change) in both modes; `1` also runs a 75 s heartbeat on top as a defense-in-depth refresh. |
 | `unsafeRejoin` | `0` | Default refuses fresh mid-race handshakes (race locked), matching the exe; `1` allows them.  Inverse of `isRaceLocked`, which overrides it when present. |
@@ -471,7 +471,7 @@ advertised slot count stays at `maxCarSlots`.
 | `ignorePrematureDisconnects` | `0` | `0` force-drops an authenticated client that goes UDP-silent for over 5s; `1` tolerates the silence (no force-drop). |
 | `dumpLeaderboards` | `0` | `1` writes the session results to `results/` when a session completes, and for the abandoned session when the last client leaves.  A race that never reached its green flag is skipped, as on the stock server. |
 | `dumpEntryList` | `0` | `1` writes the cars on the server to `results/YYMMDD_HHMMSS_entrylist.json` when a session completes, with each car's finishing position as its `defaultGridPosition`.  A second dump in the same second gets a `_2`, `_3`, ... suffix.  `cfg/entrylist.json` is never overwritten.  Disabled on public servers other than CP servers. |
-| `maxCarSlots` | `30` | Advertised car capacity (exe ctor default).  A public server's rating-gate clamp reduces this to 10 unless you raise the rating requirements; a private server (`registerToLobby: 0`) keeps the full value.  See [How many car slots can the server advertise?](#how-many-car-slots-can-the-server-advertise) for the full chain of clamps: `maxConnections`, the public-MP 30-cap, the rating-gate formula, and the per-track pit count. |
+| `maxCarSlots` | `30` | Advertised car capacity (exe ctor default).  A public server's rating-gate clamp reduces this to 10 unless you raise the rating requirements; a private server (not listed, or with a join `password`) keeps the full value.  See [How many car slots can the server advertise?](#how-many-car-slots-can-the-server-advertise) for the full chain of clamps: `maxConnections`, the public-MP 30-cap, the rating-gate formula, and the per-track pit count. |
 | `trackMedalsRequirement` | `-1` | Minimum track-medals (0..5) to join, or `-1` to leave the server open to unrated players.  On public servers, each medal also adds 1 to the advertised slot cap, up to a maximum of +3.  No effect on private servers.  Set `0` only if you specifically want a ranked-only server (the ACC browser then refuses unrated joiners). |
 | `safetyRatingRequirement` | `-1` | Minimum SA rating (0..99) to join, or `-1` to leave open.  On public servers, adds `SA × 0.25` to the advertised slot cap (SA 70 → +17.5, SA 99 → +24.75, bounded by the 30-slot ceiling).  No effect on private servers. |
 | `racecraftRatingRequirement` | `-1` | Minimum RC rating (0..99) to join, or `-1` to leave open.  Does NOT affect the advertised slot cap. |
@@ -627,7 +627,7 @@ the result of a chain of clamps.  Both the kunos exe
    first.  *Always applied, public or private.*
 2. **Global 30-cap (public MP only)** — the kunos lobby refuses
    to publish more than 30 slots for any public server.  Private
-   servers (`registerToLobby: 0`) are not affected.
+   servers (not listed, or with a join `password`) are not affected.
 3. **Rating-gate formula (public MP only)** — for public servers
    the lobby additionally clamps using
    `min(30, 10 + min(3, trackMedalsRequirement) + safetyRatingRequirement × 0.25)`.
@@ -645,13 +645,13 @@ So the practical decision tree:
 | What you want | How to configure |
 |---|---|
 | Advertise N ≤ 10 slots on any server | leave rating gates at 0, set `maxConnections ≥ N` and `maxCarSlots: N` |
-| Advertise 11–30 on a **private** server (`registerToLobby: 0`) | set `maxConnections ≥ N` and `maxCarSlots: N`; rating gates don't matter |
-| Advertise 11–13 on a **public** server (`registerToLobby: 1`) | add `trackMedalsRequirement: 3` (each medal = +1, max +3) |
+| Advertise 11–30 on a **private** server (`registerToLobby: 0` or a join `password`) | set `maxConnections ≥ N` and `maxCarSlots: N`; rating gates don't matter |
+| Advertise 11–13 on a **public** server (`registerToLobby: 1`, no `password`) | add `trackMedalsRequirement: 3` (each medal = +1, max +3) |
 | Advertise up to 30 on a **public** server | add `trackMedalsRequirement: 3` + `safetyRatingRequirement: 70` |
 
 `racecraftRatingRequirement` does **not** affect the slot count —
 it only gates which drivers can join.  accd mirrors clamps #1,
-#2 and #3 locally (#2 and #3 only when `registerToLobby: 1`) so
+#2 and #3 locally (#2 and #3 only on a public server) so
 the server-side count matches the lobby's advertised number.
 
 ### Starting the server

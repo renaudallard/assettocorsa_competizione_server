@@ -143,8 +143,7 @@ auto_short_formation(const struct Server *s)
 			 * to 1 (short) on public-MP servers, matching the check
 			 * applied to forceEntryList / allowAutoDQ / dumpEntryList.
 			 */
-			if (s->register_to_lobby && !s->is_cp_server &&
-			    !s->is_cp_inv_server)
+			if (server_is_public(s))
 				return 1;
 			return 0;	/* long race on private server */
 		}

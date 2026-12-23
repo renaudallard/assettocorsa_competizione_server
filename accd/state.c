@@ -92,8 +92,8 @@ struct TrackZones {
  * FUN_14012c510 builds 27 TrackEntry objects by calling FUN_14012c270.
  * param_2 -> +0x20 (public pit count, written to ServerConfiguration +0xa0808).
  * param_3 -> +0x24 (private pit count, written to ServerConfiguration +0xa080c).
- * FUN_1400214b0 selects +0xa080c when registerToLobby=0 or isCPServer/isCPInvServer;
- * otherwise uses +0xa0808 (public).
+ * FUN_1400214b0 selects +0xa0808 on a public server, see server_is_public(),
+ * and +0xa080c on the others.
  */
 static const struct TrackZones track_zones[] = {
 	/* name           formation_start  green_start  green_end   pub priv */
@@ -169,10 +169,10 @@ track_zones_apply(struct Server *s)
 }
 
 /*
- * Return the pit box count for a track.  is_private selects the private
- * path (param_3 / +0xa080c) used for registerToLobby=0, isCPServer, and
- * isCPInvServer servers (FUN_1400214b0:75-81); public servers use param_2
- * / +0xa0808.  Returns 30 (public cap) or 100 (generous private default)
+ * Return the pit box count for a track. is_private selects the private
+ * count (param_3 / +0xa080c), for every server that server_is_public()
+ * turns down (FUN_1400214b0:75-81); public servers use param_2 /
+ * +0xa0808. Returns 30 (public cap) or 100 (generous private default)
  * for unknown tracks so nothing is spuriously restricted.
  */
 int
@@ -674,6 +674,19 @@ server_alloc_car(struct Server *s)
 }
 
 /*
+ * What the exe calls a public server: listed in the lobby, open to
+ * everyone and not a competition server. A join password makes a listed
+ * server private, so a league can be in the server list and still use
+ * its own rules, entry list and slot count.
+ */
+int
+server_is_public(const struct Server *s)
+{
+	return s->register_to_lobby && s->password[0] == '\0' &&
+	    !s->is_cp_server && !s->is_cp_inv_server;
+}
+
+/*
  * Count cars with a driver in them (used slots).  This is the
  * "drivers present" basis for the session phase machine, matching the
  * exe which counts its car-entry vector (FUN_14002f710), not the raw
@@ -824,7 +837,7 @@ server_grid_slot_taken(const struct Server *s, int car_id, int g)
 int
 server_validate_default_grid(struct Server *s, int car_id, int dgp)
 {
-	int is_private, pit, my_num;
+	int pit, my_num;
 
 	if (dgp < 0 || car_id < 0 || car_id >= ACC_MAX_CARS)
 		return -1;
@@ -838,9 +851,7 @@ server_validate_default_grid(struct Server *s, int car_id, int dgp)
 		return -1;
 	}
 	/* exe :632-637 — clamp to the track's private pit count. */
-	is_private = !s->register_to_lobby || s->is_cp_server ||
-	    s->is_cp_inv_server;
-	pit = track_pit_count(s->track, is_private);
+	pit = track_pit_count(s->track, !server_is_public(s));
 	if (dgp > pit) {
 		/*
 		 * The exe prints the same value here as in the collision

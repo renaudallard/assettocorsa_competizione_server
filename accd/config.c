@@ -526,12 +526,11 @@ config_load(struct Server *s, const char *cfg_dir)
 		 * i.e. base 10, +1 per track medal capped at +3, and +0.25
 		 * per SA point (reaching 30 needs 3 TM and 70 SA).  With no
 		 * requirements rated is 10, reproducing the old flat clamp.
-		 * The gate is public-MP, non-CP only: a private
-		 * registerToLobby=0 server and a CP server (isCPServer,
-		 * FUN_1400214b0 +0x202) keep their operator value, so private
-		 * boxes and competition servers are not silently reset to 10.
+		 * The gate is for public servers only: private and
+		 * competition servers keep their operator value and are not
+		 * silently reset to 10.
 		 */
-		if (s->register_to_lobby && !s->is_cp_server && !s->is_cp_inv_server) {
+		if (server_is_public(s)) {
 			double rated = 10.0;
 			int cap;
 
@@ -595,13 +594,11 @@ config_load(struct Server *s, const char *cfg_dir)
 		/*
 		 * FUN_1400214b0 step 3: clamp maxCarSlots to the track's
 		 * pit box count.  FUN_1400214b0:75-81 selects between
-		 * +0xa0808 (public, param_2) and +0xa080c (private, param_3)
-		 * based on registerToLobby=0 or isCPServer/isCPInvServer.
+		 * +0xa0808 (public, param_2) and +0xa080c (private, param_3).
 		 */
 		{
-			int priv = !s->register_to_lobby ||
-			    s->is_cp_server || s->is_cp_inv_server;
-			int pc = track_pit_count(s->track, priv);
+			int pc = track_pit_count(s->track,
+			    !server_is_public(s));
 
 			if (s->max_car_slots > pc) {
 				log_warn("maxCarSlots %d exceeds pit count %d "
@@ -669,7 +666,7 @@ config_load(struct Server *s, const char *cfg_dir)
 				prw = 65535;
 			s->pre_race_waiting_s = (uint16_t)prw;
 		}
-		if (s->register_to_lobby) {
+		if (server_is_public(s)) {
 			if (s->pre_race_waiting_s < 80) {
 				log_warn("preRaceWaitingTimeSeconds (%u) has been "
 				    "set to 80s, %u seconds are too low for "
@@ -1177,21 +1174,19 @@ config_load(struct Server *s, const char *cfg_dir)
 	/*
 	 * Public-MP servers clear forceEntryList (FUN_140023700:520-524),
 	 * force allowAutoDQ=1 (FUN_140023700:550-554), and clear
-	 * dumpEntryList (FUN_140023700:556-561).  Applied before the
-	 * formationLapType remap below because that remap gates on
-	 * force_entry_list.
+	 * dumpEntryList (FUN_140023700:556-561).
 	 */
-	if (s->force_entry_list && s->register_to_lobby && !s->is_cp_server && !s->is_cp_inv_server) {
+	if (s->force_entry_list && server_is_public(s)) {
 		log_warn("forceEntryList set but is a public server, "
 		    "disabling forceEntryList");
 		s->force_entry_list = 0;
 	}
-	if (!s->allow_auto_dq && s->register_to_lobby && !s->is_cp_server && !s->is_cp_inv_server) {
+	if (!s->allow_auto_dq && server_is_public(s)) {
 		log_warn("allowAutoDQ is false but is a public server, "
 		    "forcing allowAutoDQ=1");
 		s->allow_auto_dq = 1;
 	}
-	if (s->dump_entry_list && s->register_to_lobby && !s->is_cp_server && !s->is_cp_inv_server) {
+	if (s->dump_entry_list && server_is_public(s)) {
 		log_warn("dumpEntryList set but is a public server, "
 		    "disabling dumpEntryList");
 		s->dump_entry_list = 0;
@@ -1203,7 +1198,7 @@ config_load(struct Server *s, const char *cfg_dir)
 	 * an operator who set non-default eventRules.json fields on a public
 	 * server gets the same wire output as the exe.
 	 */
-	if (s->register_to_lobby && !s->is_cp_server && !s->is_cp_inv_server) {
+	if (server_is_public(s)) {
 		if (s->driver_stint_time_s   != 0 ||
 		    s->mandatory_pit_count   != 0 ||
 		    s->max_total_driving_time_s != 0 ||
@@ -1221,13 +1216,10 @@ config_load(struct Server *s, const char *cfg_dir)
 	}
 	/*
 	 * Public-MP servers force formationLapType 1 (manual) to 3, matching
-	 * the exe (FUN_140023700:531-543).  "Public MP" = registered to the
-	 * lobby, not a championship server, and not using a forced entry
-	 * list.  Done here, after entrylist_load has set force_entry_list;
-	 * the unconditional 2 -> 3 remap is applied earlier at the read.
+	 * the exe (FUN_140023700:531-543). The unconditional 2 -> 3 remap is
+	 * applied earlier at the read.
 	 */
-	if (s->formation_lap_type == 1 && s->register_to_lobby &&
-	    !s->is_cp_server && !s->is_cp_inv_server && !s->force_entry_list) {
+	if (s->formation_lap_type == 1 && server_is_public(s)) {
 		log_warn("formationLapType 1 (manual) forced to 3 on "
 		    "public-MP server");
 		s->formation_lap_type = 3;

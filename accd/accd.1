@@ -138,6 +138,11 @@ instead of auto-DQ.
 Default 0.
 When 1, registers with the Kunos lobby so the server is listed
 publicly in-game.
+A listed server without a join
+.Va password
+is a public server unless it is a competition server; a password makes
+it private, so it keeps its own event rules, forced entry list,
+formation type and slot count.
 .It Va lanDiscovery
 Default 1.
 When 0, the server does not open UDP 8999 and is invisible to the

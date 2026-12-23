@@ -201,6 +201,7 @@ UNITTESTS =	tests/test_bop \
 		tests/test_latency_relay \
 		tests/test_open_lap \
 		tests/test_penalty_queue \
+		tests/test_public_server \
 		tests/test_race_finish \
 		tests/test_race_progress \
 		tests/test_quali_overtime \
@@ -236,6 +237,9 @@ tests/test_open_lap: tests/test_open_lap.c tests/race.h ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_penalty_queue: tests/test_penalty_queue.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
+tests/test_public_server: tests/test_public_server.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_race_finish: tests/test_race_finish.c ${TESTOBJS}
@@ -275,6 +279,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_latency_relay
 	tests/test_open_lap
 	tests/test_penalty_queue
+	tests/test_public_server
 	tests/test_race_finish
 	tests/test_race_progress
 	tests/test_quali_overtime

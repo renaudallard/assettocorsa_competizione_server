@@ -1356,6 +1356,7 @@ void	server_free(struct Server *s);
  */
 void	track_zones_apply(struct Server *s);
 int	track_pit_count(const char *track, int is_private);
+int	server_is_public(const struct Server *s);
 int	track_known(const char *track);
 void	track_random_pick(struct Server *s);
 int64_t	conn_clock_offset(const struct Server *s, const struct Conn *c);

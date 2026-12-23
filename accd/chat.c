@@ -1473,12 +1473,8 @@ chat_process(struct Server *s, struct Conn *c, const char *text)
 		    rb[0] != '\0')
 			chat_reply(s, c, rb, 4);
 	} else if (chat_prefix(text, "/manual entrylist")) {
-		/*
-		 * accServer.exe rejects this on "public servers"
-		 * (register_to_lobby = 1) via FUN_140025170.  Match that
-		 * posture.
-		 */
-		if (s->register_to_lobby) {
+		/* The exe refuses this on public servers (FUN_140025170). */
+		if (server_is_public(s)) {
 			chat_reply(s, c,
 			    "Entry list cannot be saved on public servers",
 			    4);
