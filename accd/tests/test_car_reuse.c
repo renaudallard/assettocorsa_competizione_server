@@ -109,6 +109,13 @@ main(void)
 	expect(join(s, "G") == 4, "car with a result row gave way first");
 	expect(join(s, "H") == 3, "car with a result row gave way last");
 
+	/* A car without a lap has a row too when it got a penalty. */
+	leave(s, 7, 410);
+	s->cars[7].race.pen.count = 1;
+	leave(s, 8, 420);
+	expect(join(s, "M") == 8, "car with a penalty gave way first");
+	expect(join(s, "N") == 7, "car with a penalty gave way last");
+
 	/* After a wrap the counter skips ids a car still holds. */
 	leave(s, c, 500);
 	s->next_car_id = 0xfffe;
@@ -116,7 +123,7 @@ main(void)
 	expect(s->cars[c].car_id == 0xfffe, "last id before the wrap");
 	leave(s, c, 600);
 	(void)join(s, "J");
-	expect(s->cars[c].car_id == ACC_CAR_ID_BASE + ACC_MAX_CARS + 4,
+	expect(s->cars[c].car_id == ACC_CAR_ID_BASE + ACC_MAX_CARS + 6,
 	    "wrapped counter skips ids in use");
 
 	/* An entry list slot gives way last, even one never driven. */

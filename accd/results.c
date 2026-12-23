@@ -121,26 +121,30 @@ penalty_category_label(uint8_t category)
 	}
 }
 
-/*
- * Map a penalty_kind to the results.json penalty name.
- * penaltyValue is the dump-record +0x70 field (FUN_14010f470:46), fed
- * from PenaltyEntry +0x70 = param_7 of FUN_140125f50, not +0x5c/param_3.
- * This helper defaults it to 0 for the live penalties[] case, which
- * accd does not reconstruct.
- */
-static void
-pen_kind_json(uint8_t kind, const char **name, int *value)
+/* The results.json name of a penalty (FUN_1401174a0). */
+static const char *
+penalty_kind_label(uint8_t kind)
 {
-	*value = 0;
 	switch (kind) {
-	case PEN_DT: case PEN_DTC:	*name = "DriveThrough"; break;
-	case PEN_SG10: case PEN_SG10C:	*name = "StopAndGo_10"; break;
-	case PEN_SG20: case PEN_SG20C:	*name = "StopAndGo_20"; break;
-	case PEN_SG30: case PEN_SG30C:	*name = "StopAndGo_30"; break;
-	case PEN_DQ:			*name = "Disqualified"; break;
-	case PEN_RBL:			*name = "RemoveBestLaptime"; break;
-	default:			*name = "None"; break;
+	case PEN_DT: case PEN_DTC:	return "DriveThrough";
+	case PEN_SG10: case PEN_SG10C:	return "StopAndGo_10";
+	case PEN_SG20: case PEN_SG20C:	return "StopAndGo_20";
+	case PEN_SG30: case PEN_SG30C:	return "StopAndGo_30";
+	case PEN_DQ:			return "Disqualified";
+	case PEN_RBL:			return "RemoveBestLaptime";
+	default:			return "None";
 	}
+}
+
+/*
+ * The number, from 0, of the lap that a car was on after so many laps.
+ * What came after its last lap counts for that one, and a car that did
+ * no lap has -1.
+ */
+static int
+lap_number(const struct CarRaceState *race, int laps)
+{
+	return laps < race->lap_count ? laps : race->lap_count - 1;
 }
 
 void
@@ -350,7 +354,7 @@ results_write(struct Server *s)
 	 * the position the standings sort assigned (unset/0 trails).
 	 */
 	for (i = 0; i < ACC_MAX_CARS; i++)
-		if (car_in_standings(&s->cars[i]))
+		if (car_in_results(&s->cars[i]))
 			order[ord_n++] = i;
 	for (oi = 1; oi < ord_n; oi++) {
 		int key = order[oi];
@@ -581,53 +585,41 @@ results_write(struct Server *s)
 	fprintf(f, "\n  ],\n");
 
 	/*
-	 * Top-level penalties[] per handbook §VIII.1.  carId +
-	 * driverIndex name the receiver, reason / penalty / penaltyValue
-	 * describe the kind, violationInLap / clearedInLap track its
-	 * lifecycle.  FUN_140129b10 computes clearedInLap via a loop
-	 * that starts at -1 and breaks when cleared_time < lap_start;
-	 * with cleared_time=-1.0 (unserved sentinel) this yields 0 for
-	 * any car that has at least one lap, so we emit 0 here too.
+	 * Top-level penalties[] per handbook VIII.1, as FUN_140129b10 fills
+	 * it: every penalty that was closed and the one still open, except
+	 * time penalties. penaltyValue is the number of laps that were left
+	 * to serve it. One that was not cleared has 0 in clearedInLap. The
+	 * exe also adds an empty entry, penalty None, when a car that had a
+	 * penalty before takes the flag with nothing open. It is left out.
 	 */
 	fprintf(f, "  \"penalties\": [");
 	{
 		int pen_first = 1, ci, pi;
 
 		for (ci = 0; ci < ACC_MAX_CARS; ci++) {
-			struct CarEntry *cc = &s->cars[ci];
+			const struct CarEntry *cc = &s->cars[ci];
 
 			if (cc->driver_count == 0)
 				continue;
 			for (pi = 0; pi < cc->race.pen.count; pi++) {
 				const struct PenaltyEntry *p =
 				    &cc->race.pen.slots[pi];
-				const char *pname;
-				int pvalue;
 
-				if (!p->served)
-					continue;
-				pen_kind_json(p->kind, &pname, &pvalue);
 				if (!pen_first)
 					fprintf(f, ",");
-				fprintf(f, "\n    {");
-				fprintf(f, " \"carId\": %u,", cc->car_id);
-				fprintf(f, " \"driverIndex\": %u,",
-				    (unsigned)p->driver_index);
-				fprintf(f, " \"reason\": ");
-				fprint_json_str(f, penalty_category_label(p->category));
-				fprintf(f, ",");
-				fprintf(f, " \"penalty\": ");
-				fprint_json_str(f, pname);
-				fprintf(f, ", \"penaltyValue\": %d,",
-				    pvalue);
-				fprintf(f, " \"violationInLap\": %d,",
-				    p->violation_lap);
-				/* The last lap also counts for later events. */
-				fprintf(f, " \"clearedInLap\": %d",
-				    p->cleared_lap < 0 ? 0 :
-				    p->cleared_lap < cc->race.lap_count ?
-				    p->cleared_lap : cc->race.lap_count - 1);
-				fprintf(f, " }");
+				fprintf(f, "\n    { \"carId\": %u, "
+				    "\"driverIndex\": %u, \"reason\": "
+				    "\"%s\", \"penalty\": \"%s\", "
+				    "\"penaltyValue\": %d, "
+				    "\"violationInLap\": %d, "
+				    "\"clearedInLap\": %d }",
+				    (unsigned)cc->car_id,
+				    (unsigned)p->driver_index,
+				    penalty_category_label(p->category),
+				    penalty_kind_label(p->kind),
+				    (int)p->laps_remaining,
+				    lap_number(&cc->race, p->violation_lap),
+				    lap_number(&cc->race, p->cleared_lap));
 				pen_first = 0;
 			}
 		}
@@ -654,9 +646,10 @@ results_write(struct Server *s)
 			fprintf(f, "\n    { \"carId\": %u, \"driverIndex\": 0, "
 			    "\"reason\": \"Cutting\", "
 			    "\"penalty\": \"PostRaceTime\", "
-			    "\"penaltyValue\": %u, \"violationInLap\": 0, "
-			    "\"clearedInLap\": 0 }",
-			    (unsigned)cc->car_id, (unsigned)(ms / 1000));
+			    "\"penaltyValue\": %u, \"violationInLap\": %d, "
+			    "\"clearedInLap\": %d }",
+			    (unsigned)cc->car_id, (unsigned)(ms / 1000),
+			    lap_number(&cc->race, 0), lap_number(&cc->race, 0));
 			prp_first = 0;
 		}
 	}

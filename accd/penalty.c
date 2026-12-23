@@ -131,9 +131,7 @@ penalty_add(struct CarEntry *car, uint8_t kind, uint8_t category,
 	p->reason = reason;
 	p->laps_remaining = value;
 	p->driver_index = car->current_driver_index;
-	/* The laps closed before the violation, as FUN_140129b10 counts. */
-	p->violation_lap = (int16_t)car->race.lap_count;
-	p->cleared_lap = -1;
+	p->violation_lap = car->race.lap_count;
 	if (kind == PEN_DQ)
 		car->race.disqualified = 1;
 }
@@ -152,7 +150,7 @@ penalty_close(struct CarEntry *car)
 		return;
 	p = &car->race.pen.slots[i];
 	p->served = 1;
-	p->cleared_lap = (int16_t)car->race.lap_count;
+	p->cleared_lap = car->race.lap_count;
 	if (p->kind == PEN_DQ)
 		car->race.disqualified = 0;
 }

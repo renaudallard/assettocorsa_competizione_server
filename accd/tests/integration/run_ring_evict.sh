@@ -1,9 +1,7 @@
 #!/bin/sh
-# Ring-buffer eviction regression test.
-# Bot sends 12 distinct penalties; ACC_MAX_PENALTIES=8 so the queue
-# evicts the oldest 4.  Last 0x36 tail bytes must reflect the NEWEST
-# penalty in both servers (kunos keeps single-entry overwrite, accd
-# keeps a sliding window of 8; both expose the newest at the tail).
+# Many penalties for one car.
+# Bot sends 12 distinct penalties. A car has one open penalty at a time,
+# so the last 0x36 tail bytes must show the same one in both servers.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE"

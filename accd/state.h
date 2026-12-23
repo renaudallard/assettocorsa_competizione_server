@@ -101,7 +101,7 @@ mono_ms(void)
 #define ACC_MAX_NAME_LEN	64
 #define ACC_TRACK_NAME_LEN	48
 #define ACC_MAX_SESSIONS	16
-#define ACC_MAX_PENALTIES	8
+#define ACC_MAX_PENALTIES	32
 #define RTT_RING_SLOTS		50	/* pong RTT sliding-window size
 					 * (exe FUN_1400420e0 ring) */
 #define ACC_LAP_HISTORY		16
@@ -188,11 +188,8 @@ struct PenaltyEntry {
 	int32_t		laps_remaining;	/* drive-through countdown */
 	uint8_t		driver_index;	/* driver active when the penalty was
 					 * incurred; for results.json attribution */
-	int16_t		violation_lap;	/* 0-based lap index when the penalty was
-					 * incurred (= lap_count at issue time) */
-	int16_t		cleared_lap;	/* 0-based lap index when served/cleared
-					 * (= lap_count at serve/flag time);
-					 * -1 while still open */
+	int32_t		violation_lap;	/* laps of the car at that time */
+	int32_t		cleared_lap;	/* laps when closed, 0 while open */
 };
 
 struct PenaltyQueue {
@@ -1337,6 +1334,9 @@ int	server_car_slot(const struct Server *s, uint16_t car_id);
 int	server_used_car_count(const struct Server *s);
 /* Car is ranked: connected, or departed with a lap this session. */
 int	car_in_standings(const struct CarEntry *car);
+
+/* Car has a line in the results file. */
+int	car_in_results(const struct CarEntry *car);
 int	server_grid_slots(const struct Server *s);
 
 /*

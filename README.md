@@ -88,11 +88,12 @@
 - **Departed cars stay in the event** with their car id and laps, so
   a returning driver picks them up again and a new driver never
   inherits them.  A departed car is listed in a session's results when
-  it completed a lap in that session, its first out-lap included.  The
-  server keeps 64 car slots whatever `maxConnections` is, so departed
-  cars do not take room from live ones.  A new car takes an empty slot
-  first; when all 64 hold a car, connected or not, it takes the slot
-  of a departed car under a car id never used before in the event,
+  it completed a lap in that session, its first out-lap included, and
+  in the results file also when it only got a penalty.  The server
+  keeps 64 car slots whatever `maxConnections` is, so departed cars do
+  not take room from live ones.  A new car takes an empty slot first;
+  when all 64 hold a car, connected or not, it takes the slot of a
+  departed car under a car id never used before in the event,
   preferring one with no result row in the current session, then the
   one whose driver left first.  Only when every departed car has a row
   does one drop out of the results, with a warning in the log.
@@ -185,7 +186,9 @@
   every completed lap of the session in completion order, valid and
   invalid (with `isValidForBest` set from the lap-states word), uncapped
   — independent of the 16-slot ring that feeds the live leaderboard and
-  the garage Previous-Laps panel.
+  the garage Previous-Laps panel.  `penalties` lists the penalties of
+  each car (the last 32), the one that is still open too, with the laps
+  that were left to serve it.
 
 ### Telemetry & relay
 

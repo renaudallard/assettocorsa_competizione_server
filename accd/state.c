@@ -628,7 +628,7 @@ server_new_car_id(struct Server *s)
 static int
 evict_before(const struct CarEntry *a, const struct CarEntry *b)
 {
-	int ra = car_in_standings(a), rb = car_in_standings(b);
+	int ra = car_in_results(a), rb = car_in_results(b);
 
 	if (a->entry_item != b->entry_item)
 		return b->entry_item;
@@ -674,7 +674,7 @@ server_alloc_car(struct Server *s)
 	if (car->driver_count > 0) {
 		uint16_t old = car->car_id;
 
-		if (car_in_standings(car))
+		if (car_in_results(car))
 			log_warn("no free car slot, car %u of %s left this "
 			    "session and drops out of its results",
 			    (unsigned)old, car->drivers[0].steam_id);
@@ -733,6 +733,20 @@ car_in_standings(const struct CarEntry *car)
 		return 0;
 	return car->used || car->race.lap_count > 0 ||
 	    car->race.best_lap_ms > 0;
+}
+
+/*
+ * The cars in the results file: those of the standings, and one that left
+ * before its first lap but got a penalty. The exe lists every car that was
+ * there.
+ */
+int
+car_in_results(const struct CarEntry *car)
+{
+	if (car->driver_count == 0)
+		return 0;
+	return car_in_standings(car) || car->race.pen.count > 0 ||
+	    car->race.pen.time_s > 0;
 }
 
 /*
