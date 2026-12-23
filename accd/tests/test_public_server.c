@@ -7,6 +7,9 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include <sys/socket.h>
+
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +17,7 @@
 #include <unistd.h>
 
 #include "config.h"
+#include "lobby.h"
 #include "state.h"
 
 /* Defined in main.c, which the unit tests do not link. */
@@ -39,6 +43,45 @@ put(const char *name, const char *text)
 	}
 	fputs(text, f);
 	fclose(f);
+}
+
+/*
+ * The slot count and the length of the password come after the track in
+ * the registration message.
+ */
+static void
+check_registration(struct Server *s)
+{
+	unsigned char buf[1024];
+	size_t n = 0, i, len = strlen(s->password);
+	ssize_t r;
+	int fd[2];
+
+	/* The lobby counts characters, not bytes. */
+	if (strcmp(s->password, "\xc3\xa9t\xc3\xa9") == 0)
+		len = 3;
+	if (socketpair(AF_UNIX, SOCK_STREAM, 0, fd) == -1) {
+		perror("socketpair");
+		exit(1);
+	}
+	s->lobby.fd = fd[0];
+	s->lobby.state = LOBBY_CONNECTING;
+	lobby_handle_io(&s->lobby, s, POLLOUT);
+	lobby_shutdown(&s->lobby);
+	while (n < sizeof(buf) &&
+	    (r = read(fd[1], buf + n, sizeof(buf) - n)) > 0)
+		n += (size_t)r;
+	close(fd[1]);
+	for (i = 0; i + 8 <= n; i++)
+		if (memcmp(buf + i, "misano", 6) == 0)
+			break;
+	if (i + 8 > n || buf[i + 6] != s->max_car_slots ||
+	    buf[i + 7] != len) {
+		fprintf(stderr, "FAIL: lobby told %d slots, password length "
+		    "%d\n", i + 8 > n ? -1 : buf[i + 6],
+		    i + 8 > n ? -1 : buf[i + 7]);
+		failed = 1;
+	}
 }
 
 static void
@@ -81,6 +124,7 @@ check(int listed, const char *password, int cp, int public)
 		    (int)s->mandatory_pit_count, (int)s->formation_lap_type);
 		failed = 1;
 	}
+	check_registration(s);
 	server_free(s);
 	free(s);
 }
@@ -106,6 +150,7 @@ main(void)
 
 	check(1, "", 0, 1);
 	check(1, "secret", 0, 0);
+	check(1, "\xc3\xa9t\xc3\xa9", 0, 0);
 	check(1, "", 1, 0);
 	check(0, "", 0, 0);
 

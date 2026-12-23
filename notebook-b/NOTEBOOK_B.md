@@ -2018,7 +2018,7 @@ u32  udp_port
 kson_str  track_name
 kson_str  server_name
 u8   server_state
-u8   has_password (bool)
+u8   password_length (0 = no join password)
 u8   config_flag (+0x1c8)
 u8   config_flag (+0x1cc)
 u8   config_flag (+0x1d0)

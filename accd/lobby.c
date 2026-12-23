@@ -437,6 +437,21 @@ lobby_send_init_blob(struct LobbyClient *l, uint16_t tcp_port)
 static int lobby_write_preamble(struct ByteBuf *bb, struct LobbyClient *l,
     uint8_t type);
 
+/* Length of a UTF-8 string in UTF-16 units, the way the exe counts. */
+static uint8_t
+utf16_len(const char *str)
+{
+	uint8_t n = 0;
+
+	for (; *str != '\0'; str++) {
+		unsigned char ch = (unsigned char)*str;
+
+		if ((ch & 0xc0) != 0x80)
+			n += ch >= 0xf0 ? 2 : 1;
+	}
+	return n;
+}
+
 static int
 lobby_send_registration(struct LobbyClient *l, const struct Server *s)
 {
@@ -472,7 +487,7 @@ lobby_send_registration(struct LobbyClient *l, const struct Server *s)
 	/*
 	 * 13 config-dependent bytes (FUN_140047af0 decomp):
 	 *   u8 maxCarSlots        — rated capacity (NOT max_connections)
-	 *   u8 Server+0x178 low   — usually 0 in non-CP configs
+	 *   u8 password length    (Server+0x178), 0 = no join password
 	 *   u8 trackMedalsRequirement
 	 *   u8 safetyRatingRequirement
 	 *   u8 racecraftRatingRequirement (0xff = unset)
@@ -520,7 +535,7 @@ lobby_send_registration(struct LobbyClient *l, const struct Server *s)
 			car_group_enum = 0xf9;
 
 		if (wr_u8(&bb, (uint8_t)s->max_car_slots) < 0) goto err;
-		if (wr_u8(&bb, 0) < 0) goto err;
+		if (wr_u8(&bb, utf16_len(s->password)) < 0) goto err;
 		if (wr_u8(&bb, s->track_medals_required) < 0) goto err;
 		if (wr_u8(&bb, s->safety_rating_required) < 0) goto err;
 		if (wr_u8(&bb, s->racecraft_rating_required) < 0) goto err;
