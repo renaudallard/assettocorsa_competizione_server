@@ -910,7 +910,6 @@ broadcast_session_results(struct Server *s)
 		    sd, s->session_overtime_s, s->pre_race_waiting_s) == 0;
 		ok = ok && write_session_leaderboard_section(&bb, s,
 		    sd->session_type,
-		    n != cur,
 		    n != cur ? n : -1, 1) == 0;	/* results_ctx=1: fold TP */
 	}
 	if (ok) {

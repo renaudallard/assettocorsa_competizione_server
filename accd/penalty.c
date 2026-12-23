@@ -171,15 +171,7 @@ penalty_materialize(struct Server *s, int car_id, uint8_t exe_kind,
 			value = 0;
 	}
 	e = &q->slots[q->count++];
-	/*
-	 * Zero the whole entry first so the eviction shift above doesn't
-	 * leak the previous occupant's `pending`, `admin`, or
-	 * `race_end_tp` flags into a fresh push.  Without this, a real
-	 * server-detected penalty (pit-speeding DQ, auto-DT) landing in
-	 * a slot that previously held an admin-issued penalty silently
-	 * inherits `admin=1` and is hidden from the 0x36 active_pen /
-	 * pq_emit lists.
-	 */
+	/* The slot may still hold the entry the eviction moved. */
 	memset(e, 0, sizeof(*e));
 	e->kind = pen_kind;
 	e->reason = reason;
@@ -594,13 +586,6 @@ penalty_enqueue(struct Server *s, int car_id, uint8_t exe_kind,
 				q->slots[i].issued_ms = now_ms;
 				/* Reason updates to the incoming report's. */
 				q->slots[i].reason = reason;
-				/*
-				 * Clear the admin flag on promotion.  The exe has
-				 * no admin-flag concept; a promoted entry is a
-				 * server-confirmed event and must be visible in
-				 * the active_pen prefix and pq_emit array.
-				 */
-				q->slots[i].admin = 0;
 				step_slot = i;
 				break;
 			}
@@ -648,6 +633,24 @@ penalty_first_unserved_dtsg(const struct PenaltyQueue *q)
 			return i;
 	}
 	return -1;
+}
+
+const struct PenaltyEntry *
+penalty_shown(const struct PenaltyQueue *q)
+{
+	const struct PenaltyEntry *shown = NULL;
+	int i;
+
+	for (i = 0; i < q->count; i++) {
+		const struct PenaltyEntry *p = &q->slots[i];
+
+		if (p->served)
+			continue;
+		if (shown == NULL || shown->kind != PEN_DQ ||
+		    p->kind == PEN_DQ)
+			shown = p;
+	}
+	return shown;
 }
 
 void

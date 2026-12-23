@@ -277,7 +277,8 @@
   `forceEntryList: 1`, only listed Steam IDs are accepted.
 - **BoP** — `bop.json` lines for the event track and the car model are
   added to the entry list ballast/restrictor each time a car joins;
-  `/ballast` and `/restrictor` send `0x53` to the affected car.
+  `/ballast` and `/restrictor` send `0x53` to the affected car.  The
+  leaderboard shows both values of each car.
 - **Debug tracing** — `-d` flag or `debug` console command enables
   full wire hexdump of every message.
 - **OpenBSD support** — builds on OpenBSD 7.9 arm64 (celeborn deploy

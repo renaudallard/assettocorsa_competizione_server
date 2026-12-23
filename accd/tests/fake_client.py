@@ -501,14 +501,14 @@ def parse_leaderboard_record(r, cvar8):
     r.u8()  # car_model (+0x58)
     r.u8()  # cup_category (+0x5c, from driver_category)
     r.u16()  # lap-states / status word (car_field, +0x1d0)
-    if r.u8():  # penalty flag
-        r.u16()  # penalty code
-        r.f32()  # laps remaining
+    if r.u8():  # has a ballast or a restrictor
+        r.u16()  # ballast_kg
+        r.f32()  # restrictor
     if cvar8:
-        r.u8()  # formation_lap_done
-    n_pen = r.u8()
-    for _ in range(n_pen):
-        r.u32()  # penalty entry
+        r.u8()  # missing mandatory pit stops
+    ntimes = r.u8()
+    for _ in range(ntimes):
+        r.f32()  # race time of a driver
     dc = r.u8()
     for _ in range(dc):
         r.fmt_a()  # steam_id

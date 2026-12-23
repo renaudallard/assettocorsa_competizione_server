@@ -5,7 +5,7 @@
 # (~ts[3] + overtime 10 s + aftercare ~10 s), the server runs
 # penalty_convert_race_end (mirror of exe FUN_140127440), which
 # rewrites the unserved DT to a TP30.  Compare the last 0x36 emit
-# (per-car tail + pq list) between accd and kunos.
+# (last two bytes of each car) between accd and kunos.
 #
 # duration breakdown:
 #   pre = 5 s, race = 60 s, overtime = 10 s, aftercare = 10 s

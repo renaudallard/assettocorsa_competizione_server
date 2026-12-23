@@ -98,8 +98,8 @@ int	write_session_result_header(struct ByteBuf *bb,
 /*
  * 0x36 leaderboard section parameterised by session type.  Default
  * caller write_leaderboard_section reads the CURRENT session type;
- * 0x3e race-end emit needs per-entry cvar8 / pq_emit policy, so it
- * passes the type of each completed session in the result list.
+ * the 0x3e race-end emit passes the type of each completed session
+ * in the result list, since a race has fields the others do not.
  */
 /*
  * session_idx selects the per-car race-state source:
@@ -110,8 +110,8 @@ int	write_session_result_header(struct ByteBuf *bb,
  * rather than the current race's live state.
  */
 int	write_session_leaderboard_section(struct ByteBuf *bb,
-		struct Server *s, uint8_t session_type, int is_archived,
-		int session_idx, int results_ctx);
+		struct Server *s, uint8_t session_type, int session_idx,
+		int results_ctx);
 
 /*
  * Emit the assist_rules + leaderboard section from FUN_140034a40
@@ -136,7 +136,7 @@ int	write_leaderboard_section(struct ByteBuf *bb, struct Server *s);
  */
 int	write_car_leaderboard_record(struct ByteBuf *bb,
 		const struct Server *s, const struct CarEntry *ec,
-		uint8_t cvar8, int is_archived,
+		uint8_t cvar8, int in_race,
 		const struct CarRaceState *race_src, int apply_results_tp);
 
 /*

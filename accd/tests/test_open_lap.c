@@ -109,8 +109,8 @@ check_no_open_lap(void)
 	expect(r->lap_count == 0, "sector 2 opened a lap", "race");
 	expect(s->cars[0].race.position == 1, "grid order lost", "race");
 
-	expect(penalty_enqueue(s, 1, EXE_DT, 0, 3, 0, 0, 0) >= 0 &&
-	    r->pen.count == 1, "no drive-through queued", "race");
+	report(s, c[1], 0, EXE_DT, 3);
+	expect(r->pen.count == 1, "no drive-through queued", "race");
 	(void)cross(s, c[1], 120000, 240000, 0, fd[0]);
 	expect(r->pen.slots[0].laps_remaining == 3,
 	    "crossing without a lap used up a lap to serve", "race");

@@ -56,6 +56,7 @@ setup(uint8_t type, int ncars, struct Conn **c, int *fd)
 	s->session_count = 2;
 	s->sessions[0].session_type = type;
 	s->sessions[0].duration_min = 20;
+	s->sessions[0].time_multiplier = 1;
 	s->sessions[1] = s->sessions[0];
 	session_reset(s, 0);
 	now = mono_ms();
@@ -117,4 +118,21 @@ cross(struct Server *s, struct Conn *c, int32_t ms, int32_t clock,
 	(void)h_sector_split_single(s, c, b.data, b.wpos);
 	bb_free(&b);
 	return read(fd, buf, sizeof(buf)) > 2 && buf[2] == 0x3b;
+}
+
+/* The game of a driver reports a penalty for its own car. */
+static void
+report(struct Server *s, struct Conn *c, uint8_t category, uint8_t kind,
+    int32_t value)
+{
+	struct ByteBuf b;
+
+	bb_init(&b);
+	(void)wr_u8(&b, 0x41);
+	(void)wr_u8(&b, category);
+	(void)wr_u8(&b, kind);
+	(void)wr_u64(&b, 0);
+	(void)wr_i32(&b, value);
+	(void)h_report_penalty(s, c, b.data, b.wpos);
+	bb_free(&b);
 }

@@ -165,7 +165,7 @@ lobby.o: lobby.c bans.h state.h io.h lobby.h msg.h bcast.h chat.h log.h \
  penalty.h prim.h session.h
 log.o: log.c log.h
 monitor.o: monitor.c bcast.h state.h io.h lobby.h msg.h log.h monitor.h \
- pb.h prim.h
+ pb.h penalty.h prim.h
 net.o: net.c log.h net.h
 pb.o: pb.c io.h pb.h
 penalty.o: penalty.c log.h penalty.h state.h io.h lobby.h msg.h session.h \
@@ -200,6 +200,7 @@ UNITTESTS =	tests/test_bop \
 		tests/test_first_lap \
 		tests/test_grid \
 		tests/test_latency_relay \
+		tests/test_leaderboard \
 		tests/test_open_lap \
 		tests/test_penalty_queue \
 		tests/test_public_server \
@@ -236,6 +237,9 @@ tests/test_grid: tests/test_grid.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_latency_relay: tests/test_latency_relay.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
+tests/test_leaderboard: tests/test_leaderboard.c tests/board.h tests/race.h ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_open_lap: tests/test_open_lap.c tests/race.h ${TESTOBJS}
@@ -286,6 +290,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_first_lap
 	tests/test_grid
 	tests/test_latency_relay
+	tests/test_leaderboard
 	tests/test_open_lap
 	tests/test_penalty_queue
 	tests/test_public_server

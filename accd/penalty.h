@@ -112,6 +112,13 @@ int	penalty_kind_is_dtsg(uint8_t kind);
  */
 int	penalty_first_unserved_dtsg(const struct PenaltyQueue *q);
 
+/*
+ * The penalty shown next to a car: the disqualification when it has
+ * one, else its latest open penalty. NULL when it has none.
+ */
+const struct PenaltyEntry *
+	penalty_shown(const struct PenaltyQueue *q);
+
 /* Mark the front penalty as served (for stop-and-go / drive-through). */
 void	penalty_serve_front(struct Server *s, int car_id);
 

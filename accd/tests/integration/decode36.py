@@ -16,14 +16,14 @@ byte offsets by hand.  Frame layout:
 and a car record:
 
     u16 car id, u16 race number, u8 car model, u8 cup, u16 status,
-    u8 active-penalty flag [+ u16 wire + f32 remaining],
+    u8 ballast flag [+ i16 ballast in kg + f32 restrictor],
     [u8 mandatory-pit remaining, only when cvar8],
-    u8 pq count + i32 x count,
+    u8 n + n x f32 race time of a driver (n = 0 outside a race),
     u8 driver count + per driver (4x str_a, u8 category, u16 nation),
     u16 current driver index, u32 best lap, u32 last lap,
     u16 lap count, u32 split time, u8 split id,
     u8 wide flag, u8 n + n x (u32|u16), u8 m + m x (u32|u16),
-    u8 tail0, u8 tail1
+    u8 penalty code, u8 penalty value
 
 str_a is a u8 codepoint count followed by that many u32 codepoints.
 

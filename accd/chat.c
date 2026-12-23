@@ -400,28 +400,14 @@ chat_do_penalty(struct Server *s, struct Conn *c, const char *cmd,
 	{
 		uint8_t exe = penalty_exe_kind_of((uint8_t)kind);
 		int32_t val = 3;	/* admin /dt, /sg* default */
-		struct PenaltyQueue *pq = &s->cars[car_id].race.pen;
-		int slot;
+
 		if (kind == PEN_TP5)
 			val = 5;
 		else if (kind == PEN_TP15)
 			val = 15;
-		slot = penalty_enqueue(s, car_id, exe, 8, val, 0,
-		    collision, REASON_RACE_CONTROL);
-		if (slot < 0)
+		if (penalty_enqueue(s, car_id, exe, 8, val, 0,
+		    collision, REASON_RACE_CONTROL) < 0)
 			return;
-		/*
-		 * Kunos does NOT surface admin chat-issued penalties in the
-		 * 0x36 active_pen prefix or pq_emit list, but it DOES show
-		 * them in the per-car tail bytes: a 1-min race pcap
-		 * (2026-06-20, admin /dt 911) has the tail flip to 0f 03
-		 * (wire 15 = RaceControl DT, value 3) the moment the /dt
-		 * lands, persisting to the race-end 0x3e.  Mark the slot
-		 * returned by penalty_enqueue as admin so
-		 * write_car_leaderboard_record skips it in active_pen +
-		 * pq_emit only; the per-car tail still surfaces it.
-		 */
-		pq->slots[slot].admin = 1;
 	}
 	penalty_format_chat(chat, sizeof(chat),
 	    (uint8_t)kind, REASON_RACE_CONTROL, collision, car_num);
@@ -1356,28 +1342,12 @@ chat_process(struct Server *s, struct Conn *c, const char *text)
 		if (chat_parse_int(text + 3, &car_num) == 0) {
 			int car_id = chat_car_by_racenum(s,car_num);
 			if (car_id >= 0) {
-				struct PenaltyQueue *pq =
-				    &s->cars[car_id].race.pen;
-				int slot;
 				/*
-		 * Use category 8 (Trolling/RaceControl) per kunos
-		 * penalty.c fallback for non-forced DQ; the dedup
-		 * gate in penalty_enqueue is now per-car so any
-		 * category value is safe, but 8 matches kunos.
-		 */
-		slot = penalty_enqueue(s, car_id, EXE_DQ, 8, 3,
-				    1, 0, REASON_RACE_CONTROL);
-				/*
-				 * Mark the freshly enqueued DQ slot as
-				 * admin so 0x36's active_pen / pq_emit skip
-				 * it -- kunos doesn't surface admin-issued
-				 * DQ in the per-car prefix.
-				 * penalty_enqueue returns -1 when already
-				 * DQ'd (dedup path), so no slot is marked
-				 * in that case.
+				 * Category 8 (Trolling), which the exe gives
+				 * every penalty from an administrator.
 				 */
-				if (slot >= 0)
-					pq->slots[slot].admin = 1;
+				(void)penalty_enqueue(s, car_id, EXE_DQ, 8,
+				    3, 1, 0, REASON_RACE_CONTROL);
 				char chat[128];
 				snprintf(chat, sizeof(chat),
 				    "Car #%d was disqualified by Race Control",

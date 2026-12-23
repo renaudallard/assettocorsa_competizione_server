@@ -1480,9 +1480,7 @@ h_report_penalty(struct Server *s, struct Conn *c,
 		 * car's best lap + best sectors AND enqueue an RBL entry so
 		 * the per-car tail of the next 0x36 carries the appropriate
 		 * wire code (6 for cutting, 12 for pit-speed, etc.) per
-		 * kunos's FUN_1400f03b0 dispatcher.  Mark the entry pending
-		 * so it stays out of the active_pen prefix (matches the 0x41
-		 * client-report path for other kinds).  RBL is non-DQ and
+		 * kunos's FUN_1400f03b0 dispatcher.  RBL is non-DQ and
 		 * kunos doesn't broadcast on it; the deep-compare in
 		 * broadcast_leaderboard_if_changed skips it the same way.
 		 */
@@ -1497,11 +1495,6 @@ h_report_penalty(struct Server *s, struct Conn *c,
 		    c->car_id);
 		(void)penalty_enqueue(s, c->car_id, EXE_RBL, category,
 		    value, 0, 0, reason);
-		{
-			struct PenaltyQueue *pq = &s->cars[c->car_id].race.pen;
-			if (pq->count > 0)
-				pq->slots[pq->count - 1].pending = 1;
-		}
 		return 0;
 	}
 	/*
@@ -1538,8 +1531,7 @@ h_report_penalty(struct Server *s, struct Conn *c,
 	 * four categories the server has no telemetry to infer: wrong-way
 	 * (10), lights-off (15), speeding-on-start (16), wrong-grid (17),
 	 * all already mapped in client_category_to_reason.  Let kind=EXE_DQ
-	 * through so accd applies them; the pending latch below keeps the DQ
-	 * tail-only on the wire like every other client report.
+	 * through so accd applies them.
 	 */
 	/* Exe FUN_140125f50:86-89: kind=EXE_TP with value=0 clears the
 	 * TP accumulator (destructs all Penalty inner objects + zeroes
@@ -1578,36 +1570,8 @@ h_report_penalty(struct Server *s, struct Conn *c,
 		    "category=%u -> reason=%u",
 		    c->car_id, (unsigned)kind, (unsigned)category,
 		    (unsigned)reason);
-		/*
-		 * Mark the freshly-materialised entry pending. A client 0x41
-		 * report surfaces only in the per-car tail bytes (car+0x200/
-		 * +0x201), never in the active_pen prefix (present stays 0) or
-		 * as a wire code in the pq array. VM pcap run_race_end
-		 * (2026-05-30, a forced cutting DT cat=0:1:3 landing mid-race
-		 * in PHASE_SESSION) shows kunos emit present=0 plus pq sentinel
-		 * [0] plus tail 01 03 for the whole live-DT window, never
-		 * present=1, even with force=1. The 0x36 builder's active
-		 * prefix and pq wire loop both skip pending entries, so the
-		 * entry is tail-only in Practice (pq empty) and tail plus pq
-		 * sentinel in Race, byte-matching kunos in both phases. The
-		 * escalation ladder still updates the tail wire code because the
-		 * tail's DQ-priority back-scan keeps pending entries visible
-		 * (handshake.c). Guard on a count delta: register-only ladder
-		 * steps don't materialise a slot, so blindly latching
-		 * slots[count-1] would mark a pre-existing entry pending.
-		 *
-		 * This restores the pre-regression behaviour: the latch was
-		 * dropped earlier for a "visible immediately" UX that diverged
-		 * from the stock server (which is itself tail-only here, so the
-		 * client HUD renders the DT identically from the tail).
-		 */
-		{
-			struct PenaltyQueue *pq = &s->cars[c->car_id].race.pen;
-			int slot = penalty_enqueue(s, c->car_id, kind, category,
-			    val, force, 0, reason);
-			if (slot >= 0)
-				pq->slots[slot].pending = 1;
-		}
+		(void)penalty_enqueue(s, c->car_id, kind, category, val,
+		    force, 0, reason);
 	}
 	return 0;
 }
@@ -2486,7 +2450,8 @@ h_load_setup(struct Server *s, struct Conn *c,
 	 * and could change how the client rendered the trailing
 	 * record's session-active label.
 	 */
-	(void)write_car_leaderboard_record(&out, s, car, 0, 0, NULL, 0);
+	(void)write_car_leaderboard_record(&out, s, car, 0,
+	    session_is_race(s), NULL, 0);
 	(void)bcast_send_one(c, out.data, out.wpos);
 	log_debug("0x56 reply: conn=%u car=%u sess_index=%u laps=%d "
 	    "(%zu bytes)", (unsigned)c->conn_id, (unsigned)car_id,

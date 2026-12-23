@@ -614,11 +614,11 @@ write_leaderboard_section(struct ByteBuf *bb, struct Server *s)
 	uint8_t cur_type = s->session_count > 0
 	    ? s->sessions[sidx].session_type : 0;
 	/* Default emit (0x36 / welcome trailer) — current session.
-	 * is_archived=0, session_idx=-1 (live state).  results_ctx=0: the
+	 * session_idx=-1 (live state). results_ctx=0: the
 	 * exe builds the welcome trailer with the TP gate off (140033980.c
 	 * passes 0) and accd does not emit a live 0x36 in the results
 	 * window, so neither path applies the post-race time penalty. */
-	return write_session_leaderboard_section(bb, s, cur_type, 0, -1, 0);
+	return write_session_leaderboard_section(bb, s, cur_type, -1, 0);
 }
 
 /* Resolve the per-car race-state source for the given session_idx.
@@ -644,7 +644,7 @@ race_src_for(const struct CarEntry *ec, int session_idx)
 
 int
 write_session_leaderboard_section(struct ByteBuf *bb, struct Server *s,
-    uint8_t session_type, int is_archived, int session_idx, int results_ctx)
+    uint8_t session_type, int session_idx, int results_ctx)
 {
 	int j, d, nc = 0;
 	/*
@@ -760,7 +760,7 @@ write_session_leaderboard_section(struct ByteBuf *bb, struct Server *s,
 				if (src == NULL || src->position != pos)
 					continue;
 				if (write_car_leaderboard_record(bb, s,
-				    &s->cars[j], cvar8, is_archived,
+				    &s->cars[j], cvar8, in_race,
 				    src, apply_tp) < 0)
 					return -1;
 				emitted++;
@@ -784,7 +784,7 @@ write_session_leaderboard_section(struct ByteBuf *bb, struct Server *s,
 			if (p >= 1 && p <= ACC_MAX_CARS)
 				continue;
 			if (write_car_leaderboard_record(bb, s,
-			    &s->cars[j], cvar8, is_archived, src, apply_tp) < 0)
+			    &s->cars[j], cvar8, in_race, src, apply_tp) < 0)
 				return -1;
 			emitted++;
 		}
@@ -847,15 +847,16 @@ hs_echo_derive_cup(struct Conn *c, size_t remaining, uint8_t driver_category)
  *
  * cvar8 controls the 1-byte gated block (only emitted when the
  * caller says any car has an active lap; the 0x56 reply passes 0).
+ * in_race tells whether the record belongs to a race session.
  */
 int
 write_car_leaderboard_record(struct ByteBuf *bb,
     const struct Server *s, const struct CarEntry *ec, uint8_t cvar8,
-    int is_archived, const struct CarRaceState *race_src, int apply_results_tp)
+    int in_race, const struct CarRaceState *race_src, int apply_results_tp)
 {
 	const struct CarRaceState *race = race_src != NULL
 	    ? race_src : &ec->race;
-	const struct PenaltyQueue *pq = &race->pen;
+	const struct PenaltyEntry *shown;
 	/*
 	 * Results-phase post-race time penalty fold (exe FUN_140128a80:
 	 * 460-467).  In the 0x3e race-results context the exe adds the car's
@@ -866,16 +867,9 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 	 * mirrors the value accd's standings sort already uses (session.c) so
 	 * the displayed finishing time stays consistent with the order.
 	 */
-	uint32_t tp_ms = apply_results_tp ? penalty_total_ms(pq) : 0;
-	/*
-	 * Derive in_race from cvar8 — the leaderboard caller passed it
-	 * down with the per-session decision (race-bit = 1 for race
-	 * entries, 0 for P/Q entries even within a 0x3e race-end frame).
-	 * mandatory_pit also drives cvar8=1 but doesn't change pq_emit
-	 * surfacing behaviour; treat cvar8=1 as in_race here.
-	 */
-	int in_race = cvar8 != 0;
-	int pi, d;
+	uint32_t tp_ms = apply_results_tp ? penalty_total_ms(&race->pen) : 0;
+	uint8_t dcount;
+	int d;
 
 	if (wr_u16(bb, ec->car_id) < 0) return -1;
 	if (wr_u16(bb, (uint16_t)ec->race_number) < 0) return -1;
@@ -947,52 +941,18 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 			return -1;
 	}
 
-	{
-		/*
-		 * Find the first unserved + non-pending entry to populate
-		 * the active-penalty prefix.  Pending entries are client-
-		 * reported via 0x41 and feed the per-car tail bytes only,
-		 * not the active_pen prefix (kunos's car+0xc8/+0xcc are
-		 * populated by a different path).
-		 */
-		int active = -1;
-		for (pi = 0; pi < pq->count; pi++) {
-			if (pq->slots[pi].served)
-				continue;
-			if (pq->slots[pi].pending)
-				continue;
-			if (pq->slots[pi].admin)
-				continue;
-			if (pq->slots[pi].race_end_tp != 0)
-				continue;	/* race-end converted */
-			active = pi;
-			break;
-		}
-		if (active >= 0) {
-			float remaining =
-			    (float)pq->slots[active].laps_remaining;
-			uint16_t wire = penalty_wire_value(
-			    pq->slots[active].kind,
-			    pq->slots[active].reason);
-			/*
-			 * Match FUN_140034210:72's present-gate: when the
-			 * active entry has no renderable wire code AND no
-			 * remaining, emit a single present=0 byte.  Emitting
-			 * present=1 + u16 + f32 for a wire-0 entry adds 6
-			 * phantom bytes and shifts the rest of the 0x36 record
-			 * (cvar8, pq count/codes), so the client mis-parses.
-			 */
-			if (wire != 0 || remaining != 0.0f) {
-				if (wr_u8(bb, 1) < 0) return -1;
-				if (wr_u16(bb, wire) < 0) return -1;
-				if (wr_f32(bb, remaining) < 0) return -1;
-			} else {
-				if (wr_u8(bb, 0) < 0) return -1;
-			}
-		} else {
-			if (wr_u8(bb, 0) < 0) return -1;
-		}
-	}
+	/*
+	 * Ballast in kg and restrictor as a fraction, left out for a car with
+	 * neither (CarInfo +0xa0 and +0xa4, the ballastKg and restrictor of
+	 * the results file).
+	 */
+	if (ec->ballast_kg != 0 || ec->restrictor != 0.0f) {
+		if (wr_u8(bb, 1) < 0 ||
+		    wr_u16(bb, (uint16_t)ec->ballast_kg) < 0 ||
+		    wr_f32(bb, ec->restrictor) < 0)
+			return -1;
+	} else if (wr_u8(bb, 0) < 0)
+		return -1;
 
 	if (cvar8) {
 		/*
@@ -1022,107 +982,32 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 		if (wr_u8(bb, remaining) < 0) return -1;
 	}
 
-	{
-		/*
-		 * pq array: in Practice / Qualifying, exclude pending
-		 * (client-0x41) entries — they feed only the per-car tail
-		 * bytes, matching kunos's 4-bot Practice pcap where
-		 * pq_emit stays 0 throughout the 52-penalty burst.
-		 *
-		 * In Race, surface every non-served entry in pq_emit
-		 * regardless of pending — kunos's 1-min Race pcap shows
-		 * pq_emit=1 mid-race once a 0x41 lands in PHASE_SESSION.
-		 * The active_pen prefix still respects `pending` so the
-		 * client-reported entry doesn't get treated as server-
-		 * confirmed.
-		 */
-		uint8_t pq_emit = 0;
-		int emitted_slots = 0;
-		for (pi = 0; pi < pq->count; pi++) {
-			if (pq->slots[pi].served)
-				continue;
-			if (pq->slots[pi].admin)
-				continue;
-			/*
-			 * Hide pending entries outside a race emit (Kunos's
-			 * Practice / Qualifying pq_emit stays 0 across a
-			 * pending-only burst), AND in any archived-session
-			 * emit (e.g. P section of a race-end 0x3e where the
-			 * pending DT was reported in R, not P).  A pending
-			 * PostRaceTime entry is also hidden in race: the exe
-			 * accumulates the TP counter without pushing a Penalty
-			 * below the 256 s threshold, so it never reaches the
-			 * +0x208 array (it rides the per-car tail only).
-			 */
-			if (pq->slots[pi].pending &&
-			    (!in_race || is_archived ||
-			     pq->slots[pi].kind == PEN_TP5 ||
-			     pq->slots[pi].kind == PEN_TP15))
-				continue;
-			pq_emit++;
-		}
-		/*
-		 * Race-mode sentinel: kunos emits pq_emit count >= 1 in
-		 * any race-session leaderboard record, even before the
-		 * first penalty.  When the queue is empty (or fully
-		 * served/admin-only), the +0x208 array still carries one
-		 * zero entry.  Pcap-verified: 0x36[1] in race-end test
-		 * is 228 B with count=1 wire=0; matching practice 0x36
-		 * is 4 B shorter (no sentinel).
-		 */
-		if (pq_emit == 0 && in_race)
-			pq_emit = 1;
-		if (wr_u8(bb, pq_emit) < 0) return -1;
-		for (pi = 0; pi < pq->count; pi++) {
-			int32_t wire;
-			if (pq->slots[pi].served)
-				continue;
-			if (pq->slots[pi].admin)
-				continue;
-			if (pq->slots[pi].pending &&
-			    (!in_race || is_archived ||
-			     pq->slots[pi].kind == PEN_TP5 ||
-			     pq->slots[pi].kind == PEN_TP15))
-				continue;
-			/*
-			 * Pcap-verified (run_race_end.sh, 2026-05-11):
-			 * kunos's pq slot emits wire=0 for any entry that
-			 * is either pending (client-0x41 not yet server-
-			 * confirmed) or race-end-converted (DT/SG that
-			 * FUN_140127440 has moved to the post-race time
-			 * penalty list).  The original DT wire still shows
-			 * up in the per-car tail (b0, b1) below — only the
-			 * i32 array slot is zeroed.
-			 */
-			wire = (pq->slots[pi].pending ||
-			    pq->slots[pi].race_end_tp != 0) ? 0 :
-			    (int32_t)penalty_wire_value(
-				pq->slots[pi].kind,
-				pq->slots[pi].reason);
-			if (wr_i32(bb, wire) < 0) return -1;
-			emitted_slots++;
-		}
-		if (emitted_slots == 0 && in_race) {
-			/* Empty-queue sentinel — see comment above. */
-			if (wr_i32(bb, 0) < 0) return -1;
-		}
-	}
+	dcount = ec->driver_count;
+	if (dcount == 0)
+		dcount = 1;
+	if (dcount > ACC_MAX_DRIVERS_PER_CAR)
+		dcount = ACC_MAX_DRIVERS_PER_CAR;
+	/*
+	 * driverTotalTimes: the race time of each driver in ms, up to the end
+	 * of their last stint. The exe fills it in FUN_140128a80, which
+	 * builds the table of a race, so it is empty in practice and
+	 * qualifying.
+	 */
+	if (wr_u8(bb, in_race ? dcount : 0) < 0)
+		return -1;
+	for (d = 0; in_race && d < dcount; d++)
+		if (wr_f32(bb, (float)race->driver_stint_ms[d]) < 0)
+			return -1;
+	if (wr_u8(bb, dcount) < 0) return -1;
+	for (d = 0; d < dcount; d++) {
+		const struct DriverInfo *dd = &ec->drivers[d];
 
-	{
-		uint8_t dcount = ec->driver_count;
-		if (dcount == 0) dcount = 1;
-		if (dcount > ACC_MAX_DRIVERS_PER_CAR)
-			dcount = ACC_MAX_DRIVERS_PER_CAR;
-		if (wr_u8(bb, dcount) < 0) return -1;
-		for (d = 0; d < dcount; d++) {
-			const struct DriverInfo *dd = &ec->drivers[d];
-			if (wr_str_a(bb, dd->steam_id) < 0) return -1;
-			if (wr_str_a(bb, dd->short_name) < 0) return -1;
-			if (wr_str_a(bb, dd->first_name) < 0) return -1;
-			if (wr_str_a(bb, dd->last_name) < 0) return -1;
-			if (wr_u8(bb, dd->driver_category) < 0) return -1;
-			if (wr_u16(bb, dd->nationality) < 0) return -1;
-		}
+		if (wr_str_a(bb, dd->steam_id) < 0) return -1;
+		if (wr_str_a(bb, dd->short_name) < 0) return -1;
+		if (wr_str_a(bb, dd->first_name) < 0) return -1;
+		if (wr_str_a(bb, dd->last_name) < 0) return -1;
+		if (wr_u8(bb, dd->driver_category) < 0) return -1;
+		if (wr_u16(bb, dd->nationality) < 0) return -1;
 	}
 
 	/*
@@ -1289,103 +1174,13 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 	 * then FUN_1400f03b0 (the (kind,cat) wire-code dispatcher); the
 	 * dispatcher's u16 output carries the wire code in byte 0 and
 	 * the per-penalty u8 (severity / laps) in byte 1.
-	 *
-	 * For accd we collapse this to "head unserved penalty" data,
-	 * matching kunos for the common single-penalty case.
 	 */
-	{
-		/*
-		 * Kunos's tail tracks DQ-priority: once a car has any DQ
-		 * report, only DQ events update the tail (non-DQ reports
-		 * leave the tail unchanged at the prior DQ).  Before the
-		 * first DQ, the tail follows the latest report.  4-bot
-		 * pcap diff (2026-05-11) confirmed: bot1's tail evolves
-		 * wire 1 → 5 → 11 → 19 → ... on each new (cat) DQ, never
-		 * touched by intermediate DT/SG/TP/RBL reports.
-		 *
-		 * Implementation: scan from back twice — first for a DQ
-		 * entry, fall back to the latest non-DQ if none found.
-		 */
-		uint8_t b0 = 0, b1 = 0;
-		int pi;
-
-		for (pi = pq->count - 1; pi >= 0; pi--) {
-			if (pq->slots[pi].served)
-				continue;
-			if (pq->slots[pi].kind != PEN_DQ)
-				continue;
-			/*
-			 * DQ entries are always visible in the tail, even
-			 * when our model has them marked pending=1 (e.g. a
-			 * server-side DQ from TP-accumulation overflow or
-			 * ladder force=1 that h_report_penalty's loop has
-			 * lumped under pending alongside the client-reported
-			 * entries).  The pending filter only applies to the
-			 * non-DQ scan below.
-			 */
-			b0 = (uint8_t)penalty_wire_value(
-			    pq->slots[pi].kind, pq->slots[pi].reason);
-			/*
-			 * Tail b1 is the entry's laps_remaining verbatim.
-			 * Kunos's `list at param_1+0x30` stores the original
-			 * 0x41 value when an entry is fresh and resets it to
-			 * 0 on an overwrite — accd mirrors that by setting
-			 * laps_remaining at materialise time (per-entry
-			 * value for direct reports; counter/100 for the
-			 * TP-accumulation auto-DQ; explicit 0-reset in the
-			 * penalty_enqueue dedup path).  The earlier
-			 * count==1 clamp was an over-approximation that
-			 * forced b1=0 in every multi-entry case, which broke
-			 * the TP-then-admin-DQ scenario (kunos `13 03`,
-			 * accd `13 00`).
-			 */
-			b1 = (uint8_t)pq->slots[pi].laps_remaining;
-			break;
-		}
-		if (b0 == 0) {
-			for (pi = pq->count - 1; pi >= 0; pi--) {
-				if (pq->slots[pi].served)
-					continue;
-				/*
-				 * Admin chat-issued penalties DO surface in the
-				 * per-car tail.  Kunos pcap (1-min race, admin
-				 * /dt 911, 2026-06-20) shows b0/b1 = 0f 03
-				 * (wire 15 = RaceControl DT, value 3) the moment
-				 * the /dt lands, persisting to the race-end 0x3e.
-				 * The tail is built from the PenaltySheet
-				 * (+0x58/+0x59) that FUN_140125f50 populates, not
-				 * from a separately pushed Penalty object, so it
-				 * is not empty for fresh admin entries.  Only the
-				 * active_pen prefix and pq_emit list stay at 0
-				 * for admin entries (kunos leaves those
-				 * untouched); those skips remain above.
-				 */
-				/*
-				 * Archived-session emit only: hide pending
-				 * (client-0x41) entries.  In the current
-				 * session the tail follows the latest report
-				 * (cat17 test in P: pending DT shows wire 33),
-				 * but an older session's archived state must
-				 * not surface a penalty that didn't exist
-				 * yet (race-end 0x3e[1] P section).
-				 *
-				 * Race-end-converted entries STAY visible in
-				 * the current-session tail of 0x3e results —
-				 * kunos pcap shows the original DT wire +
-				 * value 3 in the post-conversion 0x3e tail.
-				 */
-				if (pq->slots[pi].pending && is_archived)
-					continue;
-				b0 = (uint8_t)penalty_wire_value(
-				    pq->slots[pi].kind,
-				    pq->slots[pi].reason);
-				b1 = (uint8_t)pq->slots[pi].laps_remaining;
-				break;
-			}
-		}
-		if (wr_u8(bb, b0) < 0) return -1;
-		if (wr_u8(bb, b1) < 0) return -1;
-	}
+	shown = penalty_shown(&race->pen);
+	if (wr_u8(bb, shown != NULL
+	    ? (uint8_t)penalty_wire_value(shown->kind, shown->reason) : 0) < 0)
+		return -1;
+	if (wr_u8(bb, shown != NULL ? (uint8_t)shown->laps_remaining : 0) < 0)
+		return -1;
 	return 0;
 }
 
