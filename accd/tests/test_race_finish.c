@@ -48,6 +48,7 @@ cross(struct Server *s, struct Conn *c)
 	b[1] = 0x90;	/* 90000 ms */
 	b[2] = 0x5f;
 	b[3] = 0x01;
+	s->cars[c->car_id].race.last_split_id = 1;	/* as sector 1 does */
 	(void)h_sector_split_single(s, c, b, sizeof(b));
 }
 

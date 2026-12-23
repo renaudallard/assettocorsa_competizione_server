@@ -53,10 +53,8 @@ ta, tk = a[-4:].hex(), k[-4:].hex()
 print(f'accd_tail={ta} kunos_tail={tk}')
 # Assert on the tail bytes — this test's stated purpose is to
 # verify the post-accumulation DQ wire+value byte (last 4 B).
-# Full-frame compare would trip on the intentional lap_count
-# byte at offset 178 (see memory:reference_lap_scoring_rules.md
-# — accd ticks lap_count for the formation crossing to match
-# the real ACC client's HUD; kunos's exe doesn't).
+# Full-frame compare would trip on the split time, which is
+# never the same in two runs.
 if ta == tk:
     print('RESULT: IDENTICAL (TP accumulation DQ tail byte-exact)')
 else:

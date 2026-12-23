@@ -1004,17 +1004,14 @@ cmp_cars(const struct Server *s, const struct CarEntry *a,
 		return 0;
 	}
 	/*
-	 * Mirror FUN_140127850 Key3: count all S/F crossings except the
-	 * formation out-lap.  Kunos counts entries in the closed-lap vector
-	 * where lap_time != 0x7fffffff, and the closed-lap vector stores
-	 * the wire lap_time at +0x28 (never 0x7fffffff for real values);
-	 * the INT32_MAX sentinel lives in the best-splits vector, not here.
-	 * Cut laps and pit-exit out-laps are therefore counted in the sort
-	 * key — a driver who cuts a lap does not drop behind someone with
-	 * the same number of S/F crossings.  Formation out-laps ARE pushed
-	 * in kunos (addSplit creates an open lap on the first sector), so
-	 * kunos key3 = accd lap_count + 1 for every car simultaneously;
-	 * the constant +1 offset preserves relative sort order.
+	 * Mirror FUN_140127850 Key3: count every recorded lap. Kunos counts
+	 * entries in the closed-lap vector where lap_time != 0x7fffffff, and
+	 * the closed-lap vector stores the wire lap_time at +0x28 (never
+	 * 0x7fffffff for real values); the INT32_MAX sentinel lives in the
+	 * best-splits vector, not here. Cut laps and out-laps are therefore
+	 * counted in the sort key: a driver who cuts a lap or starts from
+	 * the pits does not drop behind someone with the same number of
+	 * laps. A crossing that ends no open lap is not in the vector.
 	 * lap_history_count (valid-only) is intentionally NOT used here;
 	 * it drives the 0x36 l2 lap-time list, not the position key.
 	 */

@@ -226,6 +226,14 @@ green_relative_ms(const struct Server *s, const struct Conn *c, int32_t t)
 	return adj > INT32_MAX ? INT32_MAX : (int32_t)adj;
 }
 
+/* A lap is open from its first split to the next crossing of the line. */
+static int
+lap_open(const struct CarRaceState *race)
+{
+	return race->last_split_id != 0 &&
+	    race->last_split_id != SPLIT_ID_NONE;
+}
+
 /*
  * True wire format (12 bytes):
  *   u8 msg_id + i32 sector_time_ms + u8 sector_index +
@@ -235,9 +243,7 @@ green_relative_ms(const struct Server *s, const struct Conn *c, int32_t t)
  * sector_time_ms: time for this sector only (not cumulative).
  * clock_ms: total race time.
  *
- * Lap completion: track sector times and increment lap_count
- * when sector_index wraps back to 0 (i.e. the car crossed
- * the start/finish line after completing all 3 sectors).
+ * The 0x21 that follows the third split ends the lap.
  *
  * Per notebook-b §5.6 (binary reverse of FUN_140126450), the
  * kunos exe DOES relay each inbound 0x20 as a transformed
@@ -323,19 +329,26 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 	 * send 0x20 only for sectors 0/1 and P/Q laps never got
 	 * counted server-side.
 	 */
-	if (sector_index < 3)
-		race->sector_ms[sector_index] = sector_time_ms;
 	/*
-	 * Split progress for the live 0x36 record.  The exe runs the split
-	 * clock through the same projection as the lap crossing
-	 * (FUN_1400142f0 case 0x20 calls FUN_140042000 on it), so do the
-	 * same here: client clock through the connection's monotonic base,
-	 * then relative to the green flag.  The id counts splits inside the
-	 * lap, so the sector the client just finished plus one; the S/F
-	 * crossing sets it back to 0 in h_sector_split_single.
+	 * Only sector 1 opens a lap, as in FUN_140126450. A later split
+	 * without it belongs to no lap, for instance one still in flight
+	 * when the session changed. It is relayed but not recorded.
 	 */
-	race->last_split_ms = green_relative_ms(s, c, clock_ms);
-	race->last_split_id = (uint8_t)(sector_index + 1);
+	if (sector_index < 3 && (sector_index == 0 || lap_open(race))) {
+		race->sector_ms[sector_index] = sector_time_ms;
+		/*
+		 * Split progress for the live 0x36 record. The exe runs the
+		 * split clock through the same projection as the lap crossing
+		 * (FUN_1400142f0 case 0x20 calls FUN_140042000 on it), so do
+		 * the same here: client clock through the connection's
+		 * monotonic base, then relative to the green flag. The id
+		 * counts splits inside the lap, so the sector the client just
+		 * finished plus one; the S/F crossing sets it back to 0 in
+		 * h_sector_split_single.
+		 */
+		race->last_split_ms = green_relative_ms(s, c, clock_ms);
+		race->last_split_id = (uint8_t)(sector_index + 1);
+	}
 	/* Append to the arrival-ordered per-lap split buffer (exe car+0x1d0
 	 * vector) for the 0x3a relay below. */
 	if (race->lap_split_n < 3)
@@ -463,6 +476,7 @@ h_sector_split_single(struct Server *s, struct Conn *c,
     const unsigned char *body, size_t len)
 {
 	struct Reader r;
+	struct CarRaceState *race;
 	uint8_t msg_id, flag_b, flag_d;
 	int32_t split_time, lap_time;
 	uint32_t laps_before;
@@ -502,8 +516,32 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 	 */
 	if (lap_session_over(s, c->car_id, laps_before))
 		car_field |= 0x0400;
-	{
-		struct CarRaceState *race = &s->cars[c->car_id].race;
+	/*
+	 * Every lap message, recorded or not, empties the 0x3a split buffer
+	 * and zeroes car+0x1e8 in the exe (FUN_1400142f0:463) before the 0x3b
+	 * relay, so the 0x3c relay on the next out-of-track event starts with
+	 * a clean car_field.
+	 */
+	race = &s->cars[c->car_id].race;
+	race->out_of_track_latched = 0;
+	race->cuts_this_lap = 0;
+	race->lap_split_n = 0;
+	race->car_field = 0;
+	/*
+	 * kson lobby: only valid laps (a cut or out-lap bumps their ghost
+	 * best, which we don't want). Recorded or not, as in the exe.
+	 */
+	if ((car_field & 0x0005) == 0 && split_time >= 0)
+		lobby_notify_lap(&s->lobby, s->cars[c->car_id].car_id,
+		    (uint16_t)s->cars[c->car_id].race_number, split_time,
+		    green_relative_ms(s, c, lap_time));
+	/*
+	 * A lap is recorded when sector 1 opened it, whatever its flags: a
+	 * car that starts from the pits has the out-lap flag on a real lap.
+	 * With no open lap the exe logs "no open lap found" (FUN_140125c60)
+	 * and scores nothing.
+	 */
+	if (lap_open(race)) {
 		/*
 		 * 0x21 is kunos's lap-completed event (FUN_1400142f0 case
 		 * 0x21 logs "New laptime: %d for carId %d").  Per the body
@@ -512,21 +550,14 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 		 *   second u32 = raw_ts    (we still call it lap_time)
 		 *   u8 flag_b / u16 car_field / u8 flag_d trail.
 		 * The full lap-complete bookkeeping (lap_count++, last_lap,
-		 * best_lap, lap_history, ratings_on_lap, lobby_notify_lap,
-		 * penalty serve countdown, recompute_standings) runs once
+		 * best_lap, lap_history, ratings_on_lap, penalty serve
+		 * countdown, recompute_standings) runs once
 		 * per S/F crossing, not gated on a "sector_index==2 + all
 		 * sectors set" guess like the prior 0x20-only workaround.
 		 */
 		int32_t lap_ms = split_time;
 		int has_cut = (car_field & 0x0001) != 0;
 		int is_out_lap = (car_field & 0x0004) != 0;
-		/*
-		 * Formation out-lap: the very first lap crossing of a race
-		 * while lap_count is still 0.  Pit-exit out-laps arrive
-		 * later (lap_count > 0) and must increment lap_count so
-		 * the car shows laps completed after a pit stop.
-		 */
-		int is_fmn_outlap = is_out_lap && (race->lap_count == 0);
 		/*
 		 * Trust the client's car_field flags for lap validity.
 		 * Previously accd OR'd in race->out_of_track_latched, which
@@ -570,24 +601,12 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 		int valid_for_best = (car_field & 0x100f) == 0 &&
 		    lap_ms >= 1 && lap_ms <= 0x7ffffffe;
 
-		/*
-		 * Kunos pcap (admin_clear, Practice): after a formation
-		 * out-lap the 0x36 shows lap_count=0 and status=0x0000.
-		 * Pit-exit out-laps must increment lap_count so the car
-		 * shows the correct lap total after returning from the pits.
-		 * Cut laps and other non-out-lap invalids also update.
-		 */
-		if (!is_fmn_outlap) {
-			/* Persist the lap-states word for the 0x36 status
-			 * field and the 0x3c relay. */
-			race->car_field = car_field;
-			/* Laps come from the client, so saturate. */
-			if (race->lap_count < INT32_MAX)
-				race->lap_count++;
-		}
-		/* Track last completed lap for 0x36 display: include cut laps
-		 * and pit-exit out-laps; skip only the formation out-lap. */
-		if (!is_fmn_outlap && lap_ms > 0) {
+		/* Laps come from the client, so saturate. */
+		if (race->lap_count < INT32_MAX)
+			race->lap_count++;
+		/* Last completed lap for the 0x36, cut laps and out-laps
+		 * included. */
+		if (lap_ms > 0) {
 			race->last_lap_ms = lap_ms;
 			race->completed_lap_flags = car_field;
 		}
@@ -609,7 +628,7 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 		 * grew the 0x36 leaderboard payload by 4 B per recorded
 		 * invalid lap and produced visible byte-level divergence
 		 * against the exe.  lap_history_count tracks valid laps;
-		 * lap_count tracks all crossings after the formation lap.
+		 * lap_count tracks every recorded lap.
 		 */
 		if (!invalid) {
 			uint32_t slot = race->lap_history_count
@@ -655,7 +674,6 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 		results_laps_append(s, s->cars[c->car_id].car_id,
 		    s->cars[c->car_id].current_driver_index,
 		    lap_ms, race->sector_ms, valid_for_best);
-		race->results_laps++;
 
 		/* Best-sector tracking from the just-completed lap's stored
 		 * sector_ms[].  Gated on the same 0x100f mask as best_lap so an
@@ -673,15 +691,9 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			}
 		}
 
-		/* Per-lap state reset.  The exe (FUN_1400142f0:464) zeroes
-		 * car+0x1e8 at lap-end before the 0x3b relay fan-out, so the
-		 * 0x3c relay on the next out-of-track event always starts with
-		 * a clean car_field; that is why the pcap shows car_field=0
-		 * across inbound off-track reports on the new lap. */
+		/* Per-lap state reset. */
 		{
 			race->current_lap_ms = 0;
-			race->out_of_track_latched = 0;
-			race->cuts_this_lap = 0;
 			/*
 			 * Snapshot the just-completed lap's splits BEFORE the
 			 * per-lap sector_ms reset, so results.c can emit them
@@ -697,11 +709,6 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			race->sector_ms[0] = 0;
 			race->sector_ms[1] = 0;
 			race->sector_ms[2] = 0;
-			/* Reset the 0x3a arrival-ordered split buffer for the
-			 * new lap (mirrors the exe vector reset at lap-end). */
-			race->lap_split_n = 0;
-			/* Mirror exe line 464: zero car+0x1e8 for new lap. */
-			race->car_field = 0;
 			/*
 			 * Record the S/F crossing as the time elapsed since
 			 * the green flag; used as the tiebreaker in cmp_cars
@@ -724,19 +731,11 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 				race->race_time_ms =
 				    green_relative_ms(s, c, lap_time);
 				/*
-				 * A real crossing is also a split, and it is
-				 * the one that restarts the count.  The
-				 * formation out-lap is not: the stock server
-				 * leaves both fields at their starting
-				 * sentinels until the car posts a sector
-				 * split, and that crossing predates the green
-				 * flag anyway, so its time would be 0.
+				 * The crossing is also a split, and it is the
+				 * one that restarts the count.
 				 */
-				if (!is_fmn_outlap) {
-					race->last_split_ms =
-					    race->race_time_ms;
-					race->last_split_id = 0;
-				}
+				race->last_split_ms = race->race_time_ms;
+				race->last_split_id = 0;
 			}
 		}
 
@@ -746,14 +745,6 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 		    s->cars[c->car_id].drivers[
 			s->cars[c->car_id].current_driver_index
 		    ].steam_id, has_cut, is_out_lap);
-
-		/* kson lobby: only valid laps (invalid bumps their ghost
-		 * best, which we don't want). */
-		if (!invalid)
-			lobby_notify_lap(&s->lobby,
-			    s->cars[c->car_id].car_id,
-			    (uint16_t)s->cars[c->car_id].race_number,
-			    lap_ms, race->race_time_ms);
 
 		/* DT/SG serve-deadline countdown.  Three racing laps to
 		 * serve, else auto-DQ.  The exe always DQs a serve miss

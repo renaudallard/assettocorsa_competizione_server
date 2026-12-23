@@ -52,8 +52,8 @@ print(f'accd_tail={ta} kunos_tail={tk}')
 # Assert on the tail — the test's purpose is the
 # DT->SG10->SG20->SG30->DQ ladder escalation final wire+value.
 # The per-category ladder fix (commit 69f279b, v0.3.27) landed
-# this; full-frame compare trips on the intentional lap_count
-# byte at offset 178 (memory:reference_lap_scoring_rules.md).
+# this; full-frame compare trips on the split time, which is
+# never the same in two runs.
 if ta == tk:
     print('RESULT: IDENTICAL (ladder escalation tail byte-exact)')
 else:

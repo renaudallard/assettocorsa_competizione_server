@@ -48,6 +48,7 @@ setup(void)
 		car->race.race_time_ms = 300000 + i * 1000;
 		car->race.best_lap_ms = 100000 + i * 1000;
 		car->race.formation_lap_done = 1;
+		car->race.last_split_id = 1;
 	}
 	session_recompute_standings(s);
 	return s;

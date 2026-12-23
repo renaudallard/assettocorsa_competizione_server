@@ -239,9 +239,6 @@ struct CarRaceState {
 	int16_t		position;		/* 1-based, 0 = unset */
 	int16_t		grid_position;
 	int32_t		lap_count;
-	int32_t		results_laps;		/* laps in the results laps[]
-						 * this session, the first
-						 * out-lap included */
 	int32_t		best_lap_ms;
 	uint64_t	best_lap_set_at_ms;	/* mono_ms when best_lap_ms was
 						 * set; tiebreaker in P/Q sort
@@ -270,7 +267,7 @@ struct CarRaceState {
 	 */
 	uint16_t	car_field;
 	/*
-	 * Lap-states word of the most recently completed non-out-lap.
+	 * Lap-states word of the most recently completed lap.
 	 * Set at lap-end before the per-lap car_field reset.  Used as
 	 * the 0x36 status: exe FUN_140128a80:441 sets LL+0x1d0 from the
 	 * last completed lap history entry, not the in-progress car_field.

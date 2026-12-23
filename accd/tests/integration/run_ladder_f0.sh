@@ -51,8 +51,7 @@ ta, tk = a[-4:].hex(), k[-4:].hex()
 print(f'accd_tail={ta} kunos_tail={tk}')
 # Assert on the tail — this test verifies the force=0
 # DT -> SG30 ladder step's wire+value byte.  Full-frame compare
-# trips on intentional lap_count residue (offset 178; see
-# memory:reference_lap_scoring_rules.md).
+# trips on the split time, which is never the same in two runs.
 if ta == tk:
     print('RESULT: IDENTICAL (force=0 ladder tail byte-exact)')
 else:

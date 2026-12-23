@@ -76,8 +76,8 @@ ta, tk = a[-4:].hex(), k[-4:].hex()
 print(f'accd_tail={ta} kunos_tail={tk}')
 # Assert on the per-car tail bytes — this test verifies the
 # auto-DQ -> admin-DQ overwrite resets value to 0 on the wire.
-# Full-frame compare would trip on the intentional lap_count
-# byte at offset 178 (memory:reference_lap_scoring_rules.md).
+# Full-frame compare would trip on the split time, which is
+# never the same in two runs.
 if ta == tk:
     print('RESULT: IDENTICAL (TP-then-admin-DQ dedup tail byte-exact)')
 else:

@@ -1148,13 +1148,9 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 	if (wr_u32(bb, race->last_lap_ms > 0
 	    ? (uint32_t)race->last_lap_ms : LAP_TIME_INVALID) < 0) return -1;
 	/*
-	 * Timed laps only.  This used to carry a +1, on the reading that
-	 * kunos counts every S/F crossing including the out-lap.  A paired
-	 * capture with both servers scoring the same crossings says
-	 * otherwise: after the out-lap kunos reports 0 and keeps last_lap
-	 * at the sentinel, and it only reaches 1 once a lap has a time.
-	 * That is race->lap_count, which already skips the formation
-	 * out-lap.
+	 * Recorded laps only: a crossing with no sector 1 before it, such as
+	 * the one onto the first lap, leaves kunos at 0 with last_lap at the
+	 * sentinel.
 	 */
 	if (wr_u16(bb, (uint16_t)race->lap_count) < 0) return -1;
 	/*

@@ -170,6 +170,9 @@
   crossed it, as the stock server does), `0x36` broadcast in ranked
   order, `0x3f` grid at the
   qualifying to race boundary, `0x3e` session results at session end.
+  As on the stock server, a lap counts once the car has reported its
+  sector 1, so the first lap of a car that starts from the pits counts
+  even though the game flags it as an out-lap.
 - **Results file writer** — `results/YYYYMMDD_HHMMSS_<type>.json`
   matching the stock server schema, written when a session completes
   and, as the stock server does, when the server empties mid-session.  The top-level `laps` array logs
@@ -839,10 +842,9 @@ ladder, driver swap, weather cadence, leaderboard byte-decode,
 multi-driver team entries, …) `cd tests/integration && ./run_*.sh`.
 Tests that need >60 s (soak, phase-collapse, race-cycle) gate on
 `SKIP=1` for CI smoke runs.  accd's wire output is byte-exact
-against accServer.exe in the characterised scenarios; the small
-documented residue (e.g. `lap_count` counting the formation
-crossing) is held intentionally to match the real ACC client's
-HUD rather than the exe's strict scoring path.
+against accServer.exe in the characterised scenarios, with two known
+differences: the status word of the laps of a disqualified car, and a
+car that left after a lap, which stays in the live leaderboard.
 
 Four GitHub Actions workflows run on every push:
 
