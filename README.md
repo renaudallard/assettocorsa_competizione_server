@@ -216,7 +216,9 @@
 - **Driver swap** — full endurance-style swap state machine
   (`&swap`, `0x47`/`0x48`/`0x4a`/`0x58`) for multi-driver entries.
 - **Live track change** — `/track <name>` swaps the track
-  mid-session with `0x4b` welcome redelivery to every client.
+  mid-session with `0x4b` welcome redelivery to every client.  The race
+  start zones and the limit on the car slots follow the track, and a
+  server in the lobby registers again with the new one.
 - **Live server-side state** — the server receives and tracks
   per-car position, speed, direction, gear, fuel, damage zones,
   lateral G, sector splits, lap times, IsOutLap / HasCut flags,
@@ -536,7 +538,9 @@ window, matching the stock server.
 The three `formationTrigger*` / `greenFlag*` keys override the built-in
 defaults for the position-based race-start gate (normalized track
 positions 0..1).  Shown above at the exe's compiled-in fallback
-values; leave absent to use them.
+values; leave absent to use them.  They apply to the track in this file:
+`/track` always takes the built-in positions of the track it sets, as
+the stock server does.
 
 </details>
 
@@ -675,7 +679,8 @@ the result of a chain of clamps.  Both the kunos exe
 4. **Pit count (per-track)** — every ACC circuit has a hard pit-
    box count; the lobby clamps the advertised count to it.  Most
    tracks have ≥ 30 pits; the few that don't (short layouts) cap
-   below their nominal slot count.
+   below their nominal slot count.  It follows the track when that
+   changes on a running server.
 
 So the practical decision tree:
 
@@ -687,8 +692,8 @@ So the practical decision tree:
 | Advertise up to 30 on a **public** server | add `trackMedalsRequirement: 3` + `safetyRatingRequirement: 70` |
 
 `racecraftRatingRequirement` does **not** affect the slot count —
-it only gates which drivers can join.  accd mirrors clamps #1,
-#2 and #3 locally (#2 and #3 only on a public server) so
+it only gates which drivers can join.  accd mirrors all four
+clamps locally (#2 and #3 only on a public server) so
 the server-side count matches the lobby's advertised number.
 
 ### Starting the server

@@ -744,6 +744,7 @@ chat_do_track(struct Server *s, const char *args,
 	}
 
 	snprintf(s->track, sizeof(s->track), "%s", name);
+	track_changed(s);
 	session_reset(s, 0);
 	chat_weekend_reset_broadcast(s);
 

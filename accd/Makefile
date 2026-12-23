@@ -213,7 +213,8 @@ UNITTESTS =	tests/test_bop \
 		tests/test_quali_overtime \
 		tests/test_results_dump \
 		tests/test_results_file \
-		tests/test_standings
+		tests/test_standings \
+		tests/test_track_change
 TESTOBJS =	${OBJS:main.o=}
 UNITTEST_LINK =	OPTLIBS=$$(${ACCD_OPTLIBS}); \
 		${CC} ${ACCD_CFLAGS} ${CFLAGS} -I. ${ACCD_LDFLAGS} ${LDFLAGS} \
@@ -289,6 +290,9 @@ tests/test_results_file: tests/test_results_file.c tests/race.h \
 tests/test_standings: tests/test_standings.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
+tests/test_track_change: tests/test_track_change.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
 # Smoke test: spin up accd with a synthetic config, send
 # ACP_REQUEST_CONNECTION variants, verify:
 #   - the 0x0b welcome trailer has the expected size and tail
@@ -324,6 +328,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_results_dump
 	tests/test_results_file
 	tests/test_standings
+	tests/test_track_change
 	python3 tests/smoke_car_reuse.py
 	python3 tests/smoke_chat_length.py
 	python3 tests/smoke_admin_redaction.py

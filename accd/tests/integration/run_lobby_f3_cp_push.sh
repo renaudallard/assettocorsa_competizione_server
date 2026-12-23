@@ -8,12 +8,13 @@
 # every field defensively so a desync aborts before touching state.
 #
 # This test fires bodies at the dispatcher and asserts:
-#   - well-formed full CP event: logs "0xf3 CP event ... applying" AND the
-#     apply reaches the weekend reset (track/sessions swapped).
 #   - truncated (just 0xf3): logs "prefix parse failed", no apply.
 #   - oversize cp_id: parse aborts, no apply.
 #   - mid-session truncation: logs "session N parse failed", no apply.
 #   - the dispatcher survives every malformed body (0xf1 -> 0xd1).
+#   - well-formed full CP event: logs "0xf3 CP event ... applying" AND the
+#     apply reaches the weekend reset (track/sessions swapped). The server
+#     then drops the link to register again with the new track.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE"
@@ -27,7 +28,7 @@ cleanup_on_exit() {
     rc=$?
     [ -n "$ACCD_PID" ] && kill -TERM "$ACCD_PID" 2>/dev/null || true
     [ -n "$FAKE_PID" ] && kill -TERM "$FAKE_PID" 2>/dev/null || true
-    for f in cfg/settings.json.bak; do
+    for f in cfg/settings.json.bak cfg/configuration.json.bak; do
         [ -f "$f" ] || continue
         mv "$f" "${f%.bak}" || true
     done
@@ -41,6 +42,9 @@ done
 
 cp cfg/settings.json cfg/settings.json.bak
 cp cfg_lobby/local/settings.json cfg/settings.json
+cp cfg/configuration.json cfg/configuration.json.bak
+sed 's/"registerToLobby": 0/"registerToLobby": 1/' \
+    cfg/configuration.json.bak > cfg/configuration.json
 
 python3 - <<PY &
 import sys, time, struct
@@ -68,25 +72,19 @@ def cp_event(cp_id, track, sessions):
     body.extend(b"\\x00\\x00")              # entrylist flag + count
     return bytes(body)
 
-# 1) well-formed full CP event -> apply
-lobby.send(cp_event("test_cup", "spa",
-                    [(0, "Practice", 20), (4, "Qualy", 15)]))
-print("  sent well-formed 0xf3 CP event", flush=True)
-time.sleep(0.8)
-
-# 2) truncated (just the cmd byte) -> prefix parse fails
+# 1) truncated (just the cmd byte) -> prefix parse fails
 lobby.send(b"\\xf3")
 print("  sent truncated 0xf3", flush=True)
 time.sleep(0.4)
 
-# 3) oversize cp_id (1000 'X') -> kson read aborts
+# 2) oversize cp_id (1000 'X') -> kson read aborts
 body = bytearray([0xf3])
 write_kson_str(body, "X" * 1000)
 lobby.send(bytes(body))
 print("  sent oversize 0xf3", flush=True)
 time.sleep(0.4)
 
-# 4) valid prefix but truncated mid-session -> session parse fails
+# 3) valid prefix but truncated mid-session -> session parse fails
 body = bytearray([0xf3])
 write_kson_str(body, "cup")
 body.extend(b"\\x01\\x01")
@@ -98,11 +96,17 @@ lobby.send(bytes(body))
 print("  sent mid-session-truncated 0xf3", flush=True)
 time.sleep(0.4)
 
-# 5) dispatcher still alive: 0xf1 must still yield a 0xd1
+# 4) dispatcher still alive: 0xf1 must still yield a 0xd1
 pre = lobby.count(0xd1)
 lobby.send(b"\\xf1")
 time.sleep(1.5)
 post = lobby.count(0xd1)
+
+# 5) well-formed full CP event -> apply
+lobby.send(cp_event("test_cup", "spa",
+                    [(0, "Practice", 20), (4, "Qualy", 15)]))
+print("  sent well-formed 0xf3 CP event", flush=True)
+time.sleep(0.8)
 lobby.shutdown()
 if post <= pre:
     print(f"FAIL: dispatcher dead after malformed 0xf3 (pre={pre}, post={post})")
@@ -140,6 +144,11 @@ if ! grep -q "resetting weekend to friday night" accd.log; then
     exit 1
 fi
 echo "  PASS: apply ran the weekend reset"
+if ! grep -q "lobby: disconnecting (the track changed)" accd.log; then
+    echo "FAIL: server stays in the lobby with the old track"
+    exit 1
+fi
+echo "  PASS: server registers again with the new track"
 
 # Truncated + oversize + mid-session must all abort without applying.
 n_fail=$(grep -c "0xf3.*parse failed.*dropped" accd.log || true)

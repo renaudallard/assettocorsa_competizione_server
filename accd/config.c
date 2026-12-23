@@ -568,21 +568,7 @@ config_load(struct Server *s, const char *cfg_dir)
 
 		utf8_copy(s->track, sizeof(s->track),
 		    json_obj_get_str(event, "track"));
-		/* Strip year suffix (e.g. "_2019") to match the
-		 * internal track ID the game client expects. */
-		{
-			size_t tlen = strlen(s->track);
-			if (tlen >= 5 && s->track[tlen - 5] == '_' &&
-			    s->track[tlen - 4] >= '1' &&
-			    s->track[tlen - 4] <= '2' &&
-			    s->track[tlen - 3] >= '0' &&
-			    s->track[tlen - 3] <= '9' &&
-			    s->track[tlen - 2] >= '0' &&
-			    s->track[tlen - 2] <= '9' &&
-			    s->track[tlen - 1] >= '0' &&
-			    s->track[tlen - 1] <= '9')
-				s->track[tlen - 5] = '\0';
-		}
+		track_strip_year(s->track);
 		/*
 		 * Seed the formation / green trigger ranges from the per-
 		 * track table (exe FUN_14012c510).  Event.json override
@@ -592,22 +578,10 @@ config_load(struct Server *s, const char *cfg_dir)
 		 */
 		track_zones_apply(s);
 
-		/*
-		 * FUN_1400214b0 step 3: clamp maxCarSlots to the track's
-		 * pit box count.  FUN_1400214b0:75-81 selects between
-		 * +0xa0808 (public, param_2) and +0xa080c (private, param_3).
-		 */
-		{
-			int pc = track_pit_count(s->track,
-			    !server_is_public(s));
-
-			if (s->max_car_slots > pc) {
-				log_warn("maxCarSlots %d exceeds pit count %d "
-				    "for %s, reducing",
-				    s->max_car_slots, pc, s->track);
-				s->max_car_slots = pc;
-			}
-		}
+		if (s->max_car_slots > server_car_slots(s))
+			log_warn("maxCarSlots %d exceeds pit count %d "
+			    "for %s, reducing", s->max_car_slots,
+			    server_car_slots(s), s->track);
 
 		sessions = json_obj_get(event, "sessions");
 		n = json_arr_len(sessions);

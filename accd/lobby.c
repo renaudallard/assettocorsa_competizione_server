@@ -534,7 +534,7 @@ lobby_send_registration(struct LobbyClient *l, const struct Server *s)
 		else if (strcmp(s->car_group, "GTC") == 0)
 			car_group_enum = 0xf9;
 
-		if (wr_u8(&bb, (uint8_t)s->max_car_slots) < 0) goto err;
+		if (wr_u8(&bb, (uint8_t)server_car_slots(s)) < 0) goto err;
 		if (wr_u8(&bb, utf16_len(s->password)) < 0) goto err;
 		if (wr_u8(&bb, s->track_medals_required) < 0) goto err;
 		if (wr_u8(&bb, s->safety_rating_required) < 0) goto err;
@@ -1060,6 +1060,7 @@ lobby_disconnect(struct LobbyClient *l, const char *reason)
 	l->keepalive_ack_pending = 0;
 	l->last_keepalive_ms = 0;
 	l->link_lost = 0;
+	l->track_dirty = 0;
 	if (l->state == LOBBY_PERMANENTLY_DISABLED)
 		return;	/* sticky terminal state */
 	l->consecutive_fails++;
@@ -1264,8 +1265,11 @@ lobby_apply_cp_event(struct LobbyClient *l, struct Server *s,
 		if (s->conns[j] != NULL)
 			conn_drop(s, s->conns[j]);
 
-	if (event_name[0] != '\0')
+	if (event_name[0] != '\0') {
 		snprintf(s->track, sizeof(s->track), "%s", event_name);
+		track_strip_year(s->track);
+		track_changed(s);
+	}
 	if (n_sessions > 0) {
 		s->session_count = (uint8_t)n_sessions;
 		for (i = 0; i < n_sessions; i++)
@@ -1699,6 +1703,10 @@ lobby_tick(struct LobbyClient *l, struct Server *s)
 		lobby_disconnect(l, "send failed");
 		return;
 	}
+	if (l->track_dirty) {
+		lobby_disconnect(l, "the track changed");
+		return;
+	}
 	now = mono_ms();
 
 	switch (l->state) {
@@ -1783,6 +1791,17 @@ lobby_notify_session_changed(struct LobbyClient *l)
 	    l->state == LOBBY_PERMANENTLY_DISABLED)
 		return;
 	l->session_dirty = 1;
+}
+
+/*
+ * The lobby lists the track of the registration, so the exe connects and
+ * registers again for a new one (FUN_140047010).
+ */
+void
+lobby_notify_track_changed(struct LobbyClient *l)
+{
+	if (l->state == LOBBY_REGISTERING || l->state == LOBBY_REGISTERED)
+		l->track_dirty = 1;
 }
 
 void

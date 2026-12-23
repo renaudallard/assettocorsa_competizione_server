@@ -60,6 +60,8 @@ new_race(uint8_t formation_type, uint8_t short_lap)
 		exit(1);
 	}
 	server_init(s);
+	/* The weekend reset must not find a folder to write to. */
+	snprintf(s->cfg_dir, sizeof(s->cfg_dir), "/nonexistent");
 	snprintf(s->track, sizeof(s->track), "brands_hatch");
 	track_zones_apply(s);
 	s->max_connections = 4;
@@ -125,7 +127,7 @@ event_is_short(uint16_t race_minutes)
 	(void)wr_u8(&b, 0xf3);
 	(void)wr_str_raw(&b, "cup");
 	(void)wr_u16(&b, 0);			/* two flags */
-	(void)wr_str_raw(&b, "brands_hatch");
+	(void)wr_str_raw(&b, "zandvoort_2019");
 	(void)bb_append(&b, zero, 12);		/* not used */
 	(void)wr_u8(&b, 1);			/* sessions */
 	(void)wr_u8(&b, 10);
@@ -148,6 +150,8 @@ event_is_short(uint16_t race_minutes)
 	s->short_formation_lap = 2;		/* must be set by the event */
 	lobby_handle_io(&s->lobby, s, POLLIN);
 	is_short = s->short_formation_lap;
+	expect(s->formation_trigger_start < 0.70f,
+	    "start zone of the track in the event");
 	free_server(s);
 	close(sv[1]);
 	return is_short;

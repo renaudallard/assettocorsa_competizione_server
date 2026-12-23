@@ -146,6 +146,21 @@ track_find(const char *track)
 }
 
 void
+track_strip_year(char *track)
+{
+	size_t len = strlen(track);
+	const char *y;
+
+	if (len < 5)
+		return;
+	y = track + len - 5;
+	if (y[0] == '_' && (y[1] == '1' || y[1] == '2') &&
+	    y[2] >= '0' && y[2] <= '9' && y[3] >= '0' && y[3] <= '9' &&
+	    y[4] >= '0' && y[4] <= '9')
+		track[len - 5] = '\0';
+}
+
+void
 track_zones_apply(struct Server *s)
 {
 	const struct TrackZones *tz;
@@ -161,11 +176,18 @@ track_zones_apply(struct Server *s)
 		    (double)s->green_trigger_end);
 		return;
 	}
-	log_info("track zones: %s not in per-track table — using "
-	    "defaults %.3f / %.3f / %.3f", s->track,
+	log_info("track zones: %s not in per-track table, "
+	    "keeping %.3f / %.3f / %.3f", s->track,
 	    (double)s->formation_trigger_start,
 	    (double)s->green_trigger_start,
 	    (double)s->green_trigger_end);
+}
+
+void
+track_changed(struct Server *s)
+{
+	track_zones_apply(s);
+	lobby_notify_track_changed(&s->lobby);
 }
 
 /*
@@ -183,6 +205,15 @@ track_pit_count(const char *track, int is_private)
 	if ((tz = track_find(track)) != NULL)
 		return is_private ? tz->pit_count_priv : tz->pit_count;
 	return is_private ? 100 : 30;
+}
+
+/* FUN_1400214b0, which the exe also calls each time it needs the number. */
+int
+server_car_slots(const struct Server *s)
+{
+	int pits = track_pit_count(s->track, !server_is_public(s));
+
+	return s->max_car_slots < pits ? s->max_car_slots : pits;
 }
 
 /*

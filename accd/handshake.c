@@ -2867,23 +2867,21 @@ handshake_handle(struct Server *s, struct Conn *c,
 			 * count (FUN_140025690:656-658 -> FUN_1400214b0).
 			 * server_alloc_car also hands out slots held by
 			 * departed cars, so it does not cap the live count
-			 * itself.  (The exe also clamps to the
-			 * track pit count; accd has no per-track pit-box table, so
-			 * that secondary clamp is not applied.)
+			 * itself.
 			 */
 			int used = 0, ci;
 			for (ci = 0; ci < ACC_MAX_CARS; ci++)
 				if (s->cars[ci].used)
 					used++;
-			if (used >= s->max_car_slots) {
+			if (used >= server_car_slots(s)) {
 				reason = REJECT_FULL;
 				/*
 				 * Wire parity with exe FUN_140025690:645:
-				 * sub=0, a=current car count, b=max_car_slots.
+				 * sub=0, a=current car count, b=car slots.
 				 */
 				reject_sub = 0;
 				reject_a = (uint32_t)used;
-				reject_b = (uint32_t)s->max_car_slots;
+				reject_b = (uint32_t)server_car_slots(s);
 				free(first); free(last); free(sname);
 				free(steam); free(team);
 				goto reply;

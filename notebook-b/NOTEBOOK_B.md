@@ -2075,6 +2075,8 @@ kson_str  config_string_2
 kson_str  config_string_3
 ```
 
+The stock server connects and registers again when its track changes.
+
 The Wine detection flag is notable: the server explicitly reports
 whether it runs under Wine/CrossOver.  Rejection reason 5 targets
 Wine servers that cause "problems for other users".

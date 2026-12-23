@@ -1114,7 +1114,7 @@ tick_run(struct Server *s)
 			log_info("no drivers around, resetting session "
 			    "with a new random track");
 			track_random_pick(s);
-			track_zones_apply(s);
+			track_changed(s);
 		} else {
 			log_info("no drivers around, resetting session");
 		}

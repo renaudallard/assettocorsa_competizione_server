@@ -70,6 +70,7 @@ struct LobbyClient {
 	int		consecutive_fails;
 	int		drivers_dirty;		/* need to push driver count */
 	int		session_dirty;		/* need to push session phase */
+	int		track_dirty;		/* need to register again */
 	int		link_lost;		/* a send failed, drop the link */
 	uint8_t		last_driver_count;
 	uint8_t		last_session_type;
@@ -101,6 +102,7 @@ void	lobby_tick(struct LobbyClient *l, struct Server *s);
 /* Notifications from the server core. */
 void	lobby_notify_drivers_changed(struct LobbyClient *l, uint8_t count);
 void	lobby_notify_session_changed(struct LobbyClient *l);
+void	lobby_notify_track_changed(struct LobbyClient *l);
 void	lobby_notify_lap(struct LobbyClient *l, uint16_t car_id,
 		uint16_t race_number, int32_t lap_ms, int32_t race_time_ms);
 

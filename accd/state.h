@@ -1066,9 +1066,11 @@ struct Server {
 	int		force_entry_list;
 	int		register_to_lobby;	/* settings.json knob */
 	int		max_car_slots;		/* settings.json maxCarSlots,
-						 * clamped per rating reqs;
-						 * sent to lobby (Kunos clamps
-						 * to 10 without rating reqs) */
+						 * clamped per rating reqs
+						 * (Kunos clamps to 10 without
+						 * rating reqs). The track may
+						 * have fewer pit boxes, see
+						 * server_car_slots() */
 	struct LobbyClient	lobby;
 	/*
 	 * allowAutoDQ from settings.json (default 1).  When set to 0,
@@ -1296,7 +1298,22 @@ void	server_free(struct Server *s);
  * event.json's formation/green override block runs so JSON still wins.
  */
 void	track_zones_apply(struct Server *s);
+
+/* Cut a year like "_2019" off a track name (FUN_14012e4f0). */
+void	track_strip_year(char *track);
+
+/*
+ * To be called when s->track changed on a running server: takes the start
+ * zones of the new track and tells the lobby.
+ */
+void	track_changed(struct Server *s);
 int	track_pit_count(const char *track, int is_private);
+
+/*
+ * Cars that may join: maxCarSlots, or the pit boxes of the track if there
+ * are fewer.
+ */
+int	server_car_slots(const struct Server *s);
 float	track_penalty_factor(const char *track);
 int	server_is_public(const struct Server *s);
 int	track_known(const char *track);
