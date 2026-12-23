@@ -142,7 +142,7 @@ uint32_t
 /*
  * Turn the pending drive-through or stop and go of a car that finished
  * its race into a time penalty (FUN_140127440): 30 s for a DT and 40,
- * 50 or 60 s for a SG, times the timeMultiplier of the race.
+ * 50 or 60 s for a SG, times the factor of the track.
  */
 void	penalty_convert(struct Server *s, int car_id);
 

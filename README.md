@@ -265,7 +265,8 @@
   relays it), matching the dedicated server.  The mandatory pit and
   driver stint checks run as each car takes the flag, so a driver who
   leaves before the race ends still gets the penalty.  A DT or SG that
-  is still open there becomes a time penalty of 30 to 60 s.
+  is still open there becomes a time penalty of 30 to 60 s, twice that
+  at Indianapolis and 80 to 160 s at Spa.
 - **Persistent bans** — `/ban` writes to `cfg/banlist.txt` and
   survives restarts; banned Steam IDs are rejected on reconnect.
 

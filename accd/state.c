@@ -186,6 +186,21 @@ track_pit_count(const char *track, int is_private)
 }
 
 /*
+ * Factor on the time that a drive-through or stop and go still open at
+ * the flag costs. The exe has it as param_9 of its track table, 1 for
+ * every track but these two.
+ */
+float
+track_penalty_factor(const char *track)
+{
+	if (strcmp(track, "spa") == 0)
+		return 2.67f;
+	if (strcmp(track, "indianapolis") == 0)
+		return 2.0f;
+	return 1.0f;
+}
+
+/*
  * Return 1 if the name is one of the tracks in the table above. The
  * comparison is exact, the way the exe matches its track names.
  */

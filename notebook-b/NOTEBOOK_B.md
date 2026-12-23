@@ -1439,6 +1439,8 @@ When a race car takes the flag with a DT or SG still open, that crossing closes 
 | 3 (SG20) | `"Converted pending 20s S&G penalty to 50s time penalty"` | 50 |
 | 4 (SG30) | `"Converted pending 30s S&G penalty to 60s time penalty"` | 60 |
 
+The seconds are multiplied by 2 at Indianapolis (60, 80, 100, 120) and by 2.67 at Spa (80, 106, 133, 160), in whole seconds. The `timeMultiplier` of the race has no part in it.
+
 The lap that takes the flag does not count against the three laps to serve the penalty, so a car with one lap left gets the time and is not disqualified. A `0x36` sent right after the crossing already shows code 14 with the seconds. A car that never takes the flag keeps its penalty and gets no time. Neither does a car that got a penalty for a missed mandatory pit stop on the same crossing.
 
 A total of 256 s or more disqualifies the car (see 5.8.2). Practice and qualifying have no conversion.
@@ -1801,7 +1803,7 @@ From `HB §V`. Admin elevation: chat `/admin <adminPassword>`. Elevated commands
 | `/clear_all` | — | Remove all penalties + DSQ |
 | `/tp5` / `/tp5c` | carNum | 5s time penalty ("c" variant = "for causing a collision") |
 | `/tp15` / `/tp15c` | carNum | 15s time penalty |
-| `/dt` / `/dtc` | carNum | Drive-through; 3 laps to serve, else DSQ; mid-race finish → 80s time penalty |
+| `/dt` / `/dtc` | carNum | Drive-through; 3 laps to serve, else DSQ; a race finish within them turns it into a time penalty (80s at Spa, 30s on most tracks, see 5.8.9) |
 | `/sg10` | carNum | Stop&go 10s |
 | `/sg20` | carNum | Stop&go 20s |
 | `/sg30` | carNum | Stop&go 30s |

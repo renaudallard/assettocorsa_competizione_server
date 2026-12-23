@@ -99,6 +99,32 @@ check_convert(const char *name, uint8_t kind, int32_t laps, int32_t before,
 	teardown(s, 2, fd);
 }
 
+/* The time depends on the track, not on the timeMultiplier of the race. */
+static void
+check_track(const char *track, uint32_t dt, uint32_t sg10, uint32_t sg20,
+    uint32_t sg30)
+{
+	uint32_t want[4];
+	struct Server *s;
+	struct Conn *c[2];
+	int fd[2], i;
+
+	want[0] = dt;
+	want[1] = sg10;
+	want[2] = sg20;
+	want[3] = sg30;
+	for (i = 0; i < 4; i++) {
+		s = last_lap(c, fd);
+		(void)snprintf(s->track, sizeof(s->track), "%s", track);
+		s->sessions[0].time_multiplier = 3;
+		report(s, c[0], 0, (uint8_t)(EXE_DT + i), 3);
+		(void)cross(s, c[0], 120000, 240000, 0, fd[1]);
+		expect(penalty_total_ms(&s->cars[0].race.pen) ==
+		    want[i] * 1000, "wrong time penalty", track);
+		teardown(s, 2, fd);
+	}
+}
+
 /* The total that reaches 256 s disqualifies the car. */
 static void
 check_limit(void)
@@ -194,6 +220,9 @@ main(void)
 	check_convert("stop and go 20", EXE_SG20, 1, 0, 50);
 	check_convert("stop and go 30", EXE_SG30, 3, 0, 60);
 	check_convert("15 s and drive-through", EXE_DT, 3, 15, 45);
+	check_track("monza", 30, 40, 50, 60);
+	check_track("indianapolis", 60, 80, 100, 120);
+	check_track("spa", 80, 106, 133, 160);
 	check_limit();
 	check_after_flag();
 	check_lapped();

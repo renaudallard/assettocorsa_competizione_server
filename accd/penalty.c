@@ -829,7 +829,6 @@ penalty_convert(struct Server *s, int car_id)
 {
 	const struct PenaltyEntry *p;
 	uint8_t category, reason;
-	float factor;
 	int i, secs;
 
 	if (car_id < 0 || car_id >= ACC_MAX_CARS)
@@ -837,7 +836,6 @@ penalty_convert(struct Server *s, int car_id)
 	if ((i = penalty_first_unserved_dtsg(&s->cars[car_id].race.pen)) < 0)
 		return;
 	p = &s->cars[car_id].race.pen.slots[i];
-	factor = (float)s->sessions[s->session.session_index].time_multiplier;
 	switch (penalty_exe_kind_of(p->kind)) {
 	case EXE_DT:
 		secs = 30;
@@ -852,7 +850,7 @@ penalty_convert(struct Server *s, int car_id)
 		secs = 60;
 		break;
 	}
-	secs = (int)(factor * (float)secs);
+	secs = (int)(track_penalty_factor(s->track) * (float)secs);
 	log_info("car %d finished with a pending %s, adding %d s", car_id,
 	    penalty_name(p->kind), secs);
 	category = p->category;
