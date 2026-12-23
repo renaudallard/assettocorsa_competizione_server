@@ -87,9 +87,10 @@
   Steam ID and a wrong password.
 - **Departed cars stay in the event** with their car id and laps, so
   a returning driver picks them up again and a new driver never
-  inherits them.  A departed car is listed in a session's results when
-  it completed a lap in that session, its first out-lap included, and
-  in the results file also when it only got a penalty.  The server
+  inherits them.  The live leaderboard drops it when the driver leaves.
+  A departed car is listed in a session's results when it completed a
+  lap in that session, its first out-lap included, and in the results
+  file also when it only got a penalty.  The server
   keeps 64 car slots whatever `maxConnections` is, so departed cars do
   not take room from live ones.  A new car takes an empty slot first;
   when all 64 hold a car, connected or not, it takes the slot of a
@@ -884,9 +885,8 @@ ladder, driver swap, weather cadence, leaderboard byte-decode,
 multi-driver team entries, …) `cd tests/integration && ./run_*.sh`.
 Tests that need >60 s (soak, phase-collapse, race-cycle) gate on
 `SKIP=1` for CI smoke runs.  accd's wire output is byte-exact
-against accServer.exe in the characterised scenarios, with two known
-differences: the status word of the laps of a disqualified car, and a
-car that left after a lap, which stays in the live leaderboard.
+against accServer.exe in the characterised scenarios, with one known
+difference: the status word of the laps of a disqualified car.
 
 Four GitHub Actions workflows run on every push:
 

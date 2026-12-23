@@ -903,13 +903,11 @@ broadcast_session_results(struct Server *s)
 		const struct SessionDef *sd =
 		    (n < ACC_MAX_SESSIONS && n < s->session_count)
 		    ? &s->sessions[n] : &s->sessions[0];
-		int cur = s->session.session_index;
 
 		ok = ok && write_session_result_header(&bb,
 		    sd, s->session_overtime_s, s->pre_race_waiting_s) == 0;
 		ok = ok && write_session_leaderboard_section(&bb, s,
-		    sd->session_type,
-		    n != cur ? n : -1, 1) == 0;	/* results_ctx=1: fold TP */
+		    sd->session_type, n, 1) == 0;	/* results_ctx=1: fold TP */
 	}
 	if (ok) {
 		for (i = 0; i < ACC_MAX_CARS; i++) {

@@ -624,9 +624,9 @@ write_leaderboard_section(struct ByteBuf *bb, struct Server *s)
 }
 
 /* Resolve the per-car race-state source for the given session_idx.
- * session_idx == -1 -> live (current session, every entry).
- * session_idx >= 0  -> archive snapshot if the car participated, NULL
- *                      if it didn't (caller skips the row).
+ * -1 or the running session -> live state.
+ * another session           -> archive snapshot if the car participated,
+ *                              NULL if it didn't (caller skips the row).
  *
  * Returning NULL — instead of falling back to the live state — keeps
  * the race-end 0x3e per-session results truthful: a driver who joined
@@ -635,13 +635,28 @@ write_leaderboard_section(struct ByteBuf *bb, struct Server *s)
  * to ec->race emitted that driver's CURRENT race state under session
  * N's header, mixing live and historical data in the same frame. */
 static const struct CarRaceState *
-race_src_for(const struct CarEntry *ec, int session_idx)
+race_src_for(const struct Server *s, const struct CarEntry *ec,
+    int session_idx)
 {
-	if (session_idx < 0)
+	if (session_idx < 0 || session_idx == s->session.session_index)
 		return &ec->race;
 	if (session_idx >= ACC_MAX_SESSIONS)
 		return NULL;
 	return ec->race_archive[session_idx];
+}
+
+/*
+ * Is the car on the board of the session? The live leaderboard drops a car
+ * when its driver leaves (FUN_140127a90), the results of the running
+ * session keep it once it has a lap.
+ */
+static int
+on_board(const struct Server *s, const struct CarEntry *car, int session_idx)
+{
+	if (session_idx < 0 && !car->used)
+		return 0;
+	return (session_idx >= 0 && session_idx != s->session.session_index) ||
+	    car_in_standings(car);
 }
 
 int
@@ -681,12 +696,12 @@ write_session_leaderboard_section(struct ByteBuf *bb, struct Server *s,
 	 * where the driver disconnected mid-session keep their timing
 	 * so the fastest lap stays visible on the standings sidebar.
 	 * DQ'd cars are included (the exe FUN_140128a80:421-424 has no
-	 * DQ predicate on the session-best update).  Entry count (nc)
-	 * considers only currently connected cars.
+	 * DQ predicate on the session-best update). Entry count (nc) is
+	 * for the cars on the board only.
 	 */
 	for (j = 0; j < ACC_MAX_CARS; j++) {
 		const struct CarRaceState *r =
-		    race_src_for(&s->cars[j], session_idx);
+		    race_src_for(s, &s->cars[j], session_idx);
 
 		if (r == NULL)
 			continue;	/* didn't participate in this session */
@@ -702,16 +717,7 @@ write_session_leaderboard_section(struct ByteBuf *bb, struct Server *s,
 				sess_best_sec[d] =
 				    r->best_sectors_ms[d];
 
-		/*
-		 * For archived sessions race_src_for already returned non-NULL
-		 * only for participants, so disconnected cars are included
-		 * automatically.  For the current session, mirror the exe
-		 * (FUN_140034a40): include a car that disconnected mid-session
-		 * as long as it has accumulated any race data (lap or best lap).
-		 * Truly empty slots (never connected this session) have both
-		 * zeroed by session_reset and are skipped.
-		 */
-		if (session_idx < 0 && !car_in_standings(&s->cars[j]))
+		if (!on_board(s, &s->cars[j], session_idx))
 			continue;
 		nc++;
 	}
@@ -750,15 +756,8 @@ write_session_leaderboard_section(struct ByteBuf *bb, struct Server *s,
 		for (pos = 1; pos <= ACC_MAX_CARS && emitted < nc; pos++) {
 			for (j = 0; j < ACC_MAX_CARS; j++) {
 				const struct CarRaceState *src =
-				    race_src_for(&s->cars[j], session_idx);
-				/*
-				 * Mirror the counting loop: skip a disconnected
-				 * car (used=0) that has no race data, but keep
-				 * one that drove at least one lap or posted a
-				 * best time — the same guard used for nc above.
-				 */
-				if (session_idx < 0 &&
-				    !car_in_standings(&s->cars[j]))
+				    race_src_for(s, &s->cars[j], session_idx);
+				if (!on_board(s, &s->cars[j], session_idx))
 					continue;
 				if (src == NULL || src->position != pos)
 					continue;
@@ -772,14 +771,9 @@ write_session_leaderboard_section(struct ByteBuf *bb, struct Server *s,
 		/* Emit any stragglers whose position wasn't in [1..n]. */
 		for (j = 0; j < ACC_MAX_CARS && emitted < nc; j++) {
 			const struct CarRaceState *src =
-			    race_src_for(&s->cars[j], session_idx);
+			    race_src_for(s, &s->cars[j], session_idx);
 			int16_t p;
-			/*
-			 * Mirror the counting loop: same disconnected-car
-			 * skip condition as above and as nc's scan.
-			 */
-			if (session_idx < 0 &&
-			    !car_in_standings(&s->cars[j]))
+			if (!on_board(s, &s->cars[j], session_idx))
 				continue;
 			if (src == NULL)
 				continue;

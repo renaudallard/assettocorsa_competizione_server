@@ -128,7 +128,8 @@ board_get(struct Server *s, int results, struct board *board)
 	struct ByteBuf b;
 
 	bb_init(&b);
-	if ((results ? write_session_leaderboard_section(&b, s, type, -1, 1) :
+	if ((results ? write_session_leaderboard_section(&b, s, type,
+	    s->session.session_index, 1) :
 	    write_leaderboard_section(&b, s)) < 0)
 		board_die("not written");
 	board_read(&b, board);

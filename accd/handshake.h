@@ -103,8 +103,9 @@ int	write_session_result_header(struct ByteBuf *bb,
  */
 /*
  * session_idx selects the per-car race-state source:
- *   -1                            use live s->cars[j].race
- *   0..ACC_MAX_SESSIONS-1         use s->cars[j].race_archive[session_idx]
+ *   -1                            the live leaderboard, connected cars only
+ *   the running session           its results, from s->cars[j].race
+ *   another one                   use s->cars[j].race_archive[session_idx]
  * The race-end 0x3e emit passes the index for each completed past
  * session so P/Q rows reflect what was true at that session's end
  * rather than the current race's live state.

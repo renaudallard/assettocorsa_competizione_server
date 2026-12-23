@@ -3,6 +3,8 @@
  * faster departed car stays ahead of a slower connected car instead
  * of keeping a stale position that collides with a live one, and a
  * departed car without a lap this session drops out with no position.
+ * The live leaderboard only has the connected cars, the results have the
+ * departed ones as well.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -10,9 +12,15 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
+#include "handshake.h"
+#include "io.h"
+#include "prim.h"
 #include "session.h"
 #include "state.h"
+
+#include "board.h"
 
 /* Defined in main.c, which the unit tests do not link. */
 volatile sig_atomic_t g_stop;
@@ -48,6 +56,21 @@ new_server(uint8_t type)
 	return s;
 }
 
+/* Car 0 is connected, car 1 left after a lap. */
+static void
+check_boards(struct Server *s, const char *stype)
+{
+	struct board b;
+
+	board_get(s, 0, &b);
+	expect(b.n == 1 && b.cars[0].car_id == s->cars[0].car_id,
+	    "departed car in the live leaderboard", stype);
+	board_get(s, 1, &b);
+	expect(b.n == 2 && b.cars[0].car_id == s->cars[1].car_id &&
+	    b.cars[1].car_id == s->cars[0].car_id,
+	    "departed car not in the results", stype);
+}
+
 static void
 check_timed(uint8_t type, const char *stype)
 {
@@ -72,6 +95,7 @@ check_timed(uint8_t type, const char *stype)
 	    "slower connected car not second", stype);
 	expect(s->cars[2].race.position == 0,
 	    "departed car without a lap kept a position", stype);
+	check_boards(s, stype);
 	server_free(s);
 	free(s);
 }
@@ -92,6 +116,7 @@ check_race(void)
 	expect(s->cars[1].race.position == 1 &&
 	    s->cars[0].race.position == 2,
 	    "departed car a lap ahead not ranked first", "race");
+	check_boards(s, "race");
 	server_free(s);
 	free(s);
 }
