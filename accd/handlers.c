@@ -2243,13 +2243,17 @@ int
 h_load_setup(struct Server *s, struct Conn *c,
     const unsigned char *body, size_t len)
 {
+	static const struct CarRaceState none = {
+		.last_split_id = SPLIT_ID_NONE
+	};
 	struct Reader r;
 	uint8_t msg_id, sess_index;
 	uint16_t car_id;
 	uint32_t revision;
 	struct ByteBuf out;
 	struct CarEntry *car;
-	int slot, laps_emitted = 0;
+	const struct CarRaceState *src;
+	int current, in_race, slot, laps_emitted = 0;
 
 	rd_init(&r, body, len);
 	if (rd_u8(&r, &msg_id) < 0 ||
@@ -2286,11 +2290,10 @@ h_load_setup(struct Server *s, struct Conn *c,
 	 * that 0-based session index.  A NULL archive slot means the
 	 * session was never completed for this car -> lap_count 0.
 	 */
+	current = sess_index == s->session.session_index;
+	in_race = s->sessions[sess_index].session_type == 10;
+	src = current ? &car->race : car->race_archive[sess_index];
 	{
-		const struct CarRaceState *src =
-		    (sess_index == s->session.session_index)
-		    ? &car->race : car->race_archive[sess_index];
-
 		log_info("load setup: conn=%u car=%u sess_index=%u rev=%u "
 		    "src=%s", (unsigned)c->conn_id, (unsigned)car_id,
 		    (unsigned)sess_index, (unsigned)revision,
@@ -2358,10 +2361,12 @@ h_load_setup(struct Server *s, struct Conn *c,
 	 * the lap-history view.  Previously we passed
 	 * formation_lap_done, which flipped the byte mid-formation
 	 * and could change how the client rendered the trailing
-	 * record's session-active label.
+	 * record's session-active label. The record is the one of the
+	 * session asked for, like the laps. An earlier session is over.
 	 */
-	(void)write_car_leaderboard_record(&out, s, car, 0,
-	    session_is_race(s), NULL, 0);
+	(void)write_car_leaderboard_record(&out, s, car, 0, in_race,
+	    src != NULL ? src : &none, in_race &&
+	    (!current || s->session.over));
 	(void)bcast_send_one(c, out.data, out.wpos);
 	log_debug("0x56 reply: conn=%u car=%u sess_index=%u laps=%d "
 	    "(%zu bytes)", (unsigned)c->conn_id, (unsigned)car_id,

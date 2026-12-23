@@ -1,7 +1,8 @@
 /*
  * The time penalties of a race count in its final standings: the cars
  * are ranked with them as soon as the race is over, in the leaderboard,
- * in the results and in the results file.
+ * in the results and in the results file. The garage shows them too, with
+ * the laps of the session that the driver picked.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -51,6 +52,39 @@ line(struct Server *s, int results, int place, int car, uint16_t status,
 	board_get(s, results, &board);
 	return board.n >= place && c->car_id == ACC_CAR_ID_BASE + car &&
 	    c->status == status && c->time == time;
+}
+
+/* The record that follows the laps of a car in the garage. */
+static void
+garage(struct Server *s, struct Conn *c, uint8_t session, int car, int fd,
+    struct board_car *record)
+{
+	unsigned char buf[2048];
+	struct ByteBuf b;
+	struct Reader r;
+	ssize_t n;
+	int laps;
+
+	while (read(fd, buf, sizeof(buf)) > 0)
+		;
+	bb_init(&b);
+	(void)wr_u8(&b, 0x55);
+	(void)wr_u8(&b, session);
+	(void)wr_u16(&b, (uint16_t)(ACC_CAR_ID_BASE + car));
+	(void)wr_u32(&b, 0);
+	(void)h_load_setup(s, c, b.data, b.wpos);
+	bb_free(&b);
+	if ((n = read(fd, buf, sizeof(buf))) < 3 || buf[2] != 0x56)
+		board_die("no laps for the garage");
+	rd_init(&r, buf + 2, (size_t)n - 2);
+	board_skip(&r, 4);		/* message, session, car */
+	for (laps = (int)board_int(&r, 2); laps > 0; laps--) {
+		board_skip(&r, 4);
+		board_skip(&r, 4 * (int)board_int(&r, 1) + 5);
+	}
+	board_car(&r, 0, record);
+	if (rd_remaining(&r) != 0)
+		board_die("trailing bytes in the garage");
 }
 
 /* The time is up, for the overtime too, which ends one tick earlier. */
@@ -104,6 +138,7 @@ check_race(void)
 	static const char name[] = "race";
 	struct Server *s;
 	struct Conn *c[4];
+	struct board_car record;
 	int fd[4];
 
 	s = finished(c, fd);
@@ -123,6 +158,9 @@ check_race(void)
 	expect(line(s, 1, 1, 1, 0x400, 245000) &&
 	    line(s, 1, 2, 0, 0x2400, 270000),
 	    "penalty not in the results", name);
+	garage(s, c[1], 0, 0, fd[1], &record);
+	expect(record.status == 0x2400 && record.time == 270000 &&
+	    record.ntimes == 1, "penalty not in the garage", name);
 	/* Laps count first, and a car without a time gets no penalty. */
 	expect(line(s, 0, 3, 2, 0x2000, 135000) &&
 	    line(s, 0, 4, 3, 0, INT32_MAX), "wrong places at the back", name);
@@ -185,6 +223,45 @@ check_qualifying(void)
 	teardown(s, 2, fd);
 }
 
+/* Qualifying as the garage shows it during the race that follows. */
+static void
+check_earlier_session(void)
+{
+	static const char name[] = "earlier session";
+	struct Server *s;
+	struct Conn *c[2];
+	struct board_car record;
+	int fd[2];
+
+	s = setup(4, 1, c, fd);
+	s->max_connections = 2;
+	s->sessions[1].session_type = 10;
+	split(s, c[0], 0, 40000);
+	(void)cross(s, c[0], 120000, 120000, 0, fd[0]);
+	end_session(s);
+	session_archive_snapshot(s);
+	session_reset(s, 1);
+	s->session.phase = PHASE_SESSION;
+	s->session.green_fired = 1;
+	c[1] = add_car(s, 1, &fd[1]);
+	split(s, c[0], 0, 40000);
+	split(s, c[1], 0, 41000);
+	report(s, c[0], 0, EXE_DT, 3);
+
+	garage(s, c[0], 1, 0, fd[0], &record);
+	expect(record.laps == 0 && record.ntimes == 1 && record.penalty == 1,
+	    "wrong record for the running race", name);
+	garage(s, c[0], 0, 0, fd[0], &record);
+	expect(record.laps == 1 && record.time == 120000 &&
+	    record.ntimes == 0 && record.penalty == 0,
+	    "wrong record for qualifying", name);
+	garage(s, c[1], 0, 1, fd[1], &record);
+	expect(record.laps == 0 && record.time == INT32_MAX &&
+	    record.split == SPLIT_ID_NONE,
+	    "record for a car that was not there", name);
+	teardown(s, 2, fd);
+}
+
 /* Everybody leaves before the end, the file still has the penalties. */
 static void
 check_abandoned(void)
@@ -221,6 +298,7 @@ main(void)
 	check_race();
 	check_disqualified();
 	check_qualifying();
+	check_earlier_session();
 	check_abandoned();
 	if (failed)
 		return 1;
