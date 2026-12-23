@@ -188,6 +188,7 @@ penalty_enqueue(struct Server *s, int car_id, uint8_t exe_kind,
 	if (exe_kind == EXE_TP) {
 		if (value < PEN_TIME_MAX - q->time_s) {
 			q->time_s += value;
+			session_recompute_standings(s);
 			return 0;
 		}
 		log_info("car %d reached %d s of time penalties -> DQ", car_id,
@@ -296,6 +297,7 @@ penalty_clear_tp(struct Server *s, int car_id)
 	if (car_id < 0 || car_id >= ACC_MAX_CARS)
 		return;
 	s->cars[car_id].race.pen.time_s = 0;
+	session_recompute_standings(s);
 }
 
 uint32_t

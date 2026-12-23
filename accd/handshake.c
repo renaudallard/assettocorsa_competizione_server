@@ -613,12 +613,14 @@ write_leaderboard_section(struct ByteBuf *bb, struct Server *s)
 	    : (s->session_count > 0 ? s->session_count - 1 : 0);
 	uint8_t cur_type = s->session_count > 0
 	    ? s->sessions[sidx].session_type : 0;
-	/* Default emit (0x36 / welcome trailer) — current session.
-	 * session_idx=-1 (live state). results_ctx=0: the
-	 * exe builds the welcome trailer with the TP gate off (140033980.c
-	 * passes 0) and accd does not emit a live 0x36 in the results
-	 * window, so neither path applies the post-race time penalty. */
-	return write_session_leaderboard_section(bb, s, cur_type, -1, 0);
+	/*
+	 * The running session, which has its results once it is over
+	 * (FUN_14002f710:828, phase 7). The exe leaves the time penalties
+	 * out of the welcome. The cars are in their final order here, so
+	 * they get the times that go with it.
+	 */
+	return write_session_leaderboard_section(bb, s, cur_type, -1,
+	    s->session.over);
 }
 
 /* Resolve the per-car race-state source for the given session_idx.
@@ -661,11 +663,12 @@ write_session_leaderboard_section(struct ByteBuf *bb, struct Server *s,
 	int in_race = (session_type == 10);
 	uint8_t cvar8 = in_race ? 1 : 0;
 	/*
-	 * results_ctx is the exe's FUN_140128a80 param_6 analog: true only
-	 * for the 0x3e race-results broadcast, where the exe folds each
-	 * car's PostRaceTime penalty into the wire finishing time and sets
-	 * status bit 0x2000.  ANDed with in_race so P/Q sections inside a
-	 * results frame never get a time penalty applied.
+	 * results_ctx is the exe's FUN_140128a80 param_6 analog: true for
+	 * the 0x3e race-results broadcast and for the 0x36 of a session
+	 * that is over, where the exe folds each car's PostRaceTime penalty
+	 * into the wire finishing time and sets status bit 0x2000. ANDed
+	 * with in_race so P/Q sections inside a results frame never get a
+	 * time penalty applied.
 	 */
 	int apply_tp = results_ctx && in_race;
 	int32_t sess_best_lap = INT32_MAX;
@@ -859,15 +862,12 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 	int32_t pen_value;
 	/*
 	 * Results-phase post-race time penalty fold (exe FUN_140128a80:
-	 * 460-467).  In the 0x3e race-results context the exe adds the car's
+	 * 460-467). In the results of a race the exe adds the car's
 	 * PostRaceTime (wire 0x0e) penalty milliseconds onto the +0x1f0
 	 * finishing-time field and sets status-word bit 0x2000.  apply_
-	 * results_tp is the caller's param_6 analog (set only for that
-	 * context, never the welcome trailer or live 0x36).  penalty_total_ms
-	 * mirrors the value accd's standings sort already uses (session.c) so
-	 * the displayed finishing time stays consistent with the order.
+	 * results_tp is the caller's param_6 analog. The order of the cars
+	 * has the same penalties in it (cmp_cars).
 	 */
-	uint32_t tp_ms = apply_results_tp ? penalty_total_ms(&race->pen) : 0;
 	uint8_t dcount;
 	int d;
 
@@ -924,7 +924,7 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 	 * PostRaceTime penalty (140128a80.c:460); the AC2 client never decodes
 	 * it (decoder FUN_140f8e8d0 stops at 0x800), so it is byte-parity only
 	 * with no client-visible effect.  accd sets it below when a results-
-	 * phase time penalty applies (tp_ms > 0), mirroring the exe.
+	 * phase time penalty applies, mirroring the exe.
 	 *
 	 * Emit the completed-lap flags word for the 0x36 status, matching
 	 * exe FUN_140128a80:441: LL+0x1d0 is set from the last completed
@@ -935,7 +935,7 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 	 */
 	{
 		uint16_t status = race->completed_lap_flags;
-		if (tp_ms > 0)
+		if (apply_results_tp && penalty_total_ms(&race->pen) > 0)
 			status |= 0x2000;	/* PostRaceTime marker */
 		if (wr_u16(bb, status) < 0)
 			return -1;
@@ -1047,8 +1047,7 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 	 * timing tower with it between laps. A car without a split has the
 	 * pair INT32_MAX and 0xff.
 	 */
-	if (wr_u32(bb, race->last_split_id == SPLIT_ID_NONE ? LAP_TIME_INVALID :
-	    (uint32_t)race->last_split_ms + tp_ms) < 0 ||
+	if (wr_i32(bb, session_total_time(race, apply_results_tp)) < 0 ||
 	    wr_u8(bb, race->last_split_id) < 0)
 		return -1;
 

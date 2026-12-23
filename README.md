@@ -268,7 +268,8 @@
   driver stint checks run as each car takes the flag, so a driver who
   leaves before the race ends still gets the penalty.  A DT or SG that
   is still open there becomes a time penalty of 30 to 60 s, twice that
-  at Indianapolis and 80 to 160 s at Spa.
+  at Indianapolis and 80 to 160 s at Spa.  Time penalties are added to
+  the race time in the final standings and in the results file.
 - **Persistent bans** — `/ban` writes to `cfg/banlist.txt` and
   survives restarts; banned Steam IDs are rejected on reconnect.
 

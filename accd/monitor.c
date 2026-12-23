@@ -46,6 +46,7 @@
 #include "pb.h"
 #include "penalty.h"
 #include "prim.h"
+#include "session.h"
 #include "state.h"
 
 /* Map handbook session-type chars to ServerMonitor enum. */
@@ -450,7 +451,8 @@ build_leaderboard_entry(struct ByteBuf *bb, const struct Server *s,
 
 	if (pb_w_int32(bb, PB_LBE_LAP_COUNT, race->lap_count) < 0)
 		return -1;
-	if (pb_w_int32(bb, PB_LBE_TOTAL_TIME, race->last_split_ms) < 0)
+	if (pb_w_int32(bb, PB_LBE_TOTAL_TIME, session_total_time(race,
+	    s->session.over && session_is_race(s))) < 0)
 		return -1;
 
 	/* The penalty the leaderboard shows for the car. */

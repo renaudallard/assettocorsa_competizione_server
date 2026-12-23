@@ -111,6 +111,12 @@ void	session_recompute_standings(struct Server *s);
 int	session_leader(const struct Server *s);
 
 /*
+ * Total time of a car in a leaderboard, the time of its last split, and
+ * INT32_MAX without one. The results of a race add its time penalties.
+ */
+int32_t	session_total_time(const struct CarRaceState *race, int results);
+
+/*
  * Epoch that session-elapsed times are measured from: the green flag
  * (ts[3]).  For practice and qualifying that is the end of the
  * pre-session countdown; for a race it is the position-triggered

@@ -46,6 +46,7 @@
 #include "log.h"
 #include "penalty.h"
 #include "results.h"
+#include "session.h"
 #include "state.h"
 
 static void
@@ -486,11 +487,11 @@ results_write(struct Server *s)
 		/*
 		 * The last split of the car: its time, and how many splits
 		 * its lap had, 0 for the line. The unset pair is what the exe
-		 * writes for a car without a split, both as unsigned.
+		 * writes for a car without a split, both as unsigned. The
+		 * time penalties are part of the total time of a race.
 		 */
 		fprintf(f, "          \"totalTime\": %u,\n",
-		    car->race.last_split_id == SPLIT_ID_NONE
-		    ? (unsigned)INT32_MAX : (unsigned)car->race.last_split_ms);
+		    (unsigned)session_total_time(&car->race, st == 10));
 		fprintf(f, "          \"lapCount\": %d,\n",
 		    car->race.lap_count);
 		fprintf(f, "          \"lastSplitId\": %u\n",

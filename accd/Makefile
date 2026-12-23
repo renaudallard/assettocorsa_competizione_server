@@ -165,13 +165,14 @@ lobby.o: lobby.c bans.h state.h io.h lobby.h msg.h bcast.h chat.h log.h \
  penalty.h prim.h session.h
 log.o: log.c log.h
 monitor.o: monitor.c bcast.h state.h io.h lobby.h msg.h log.h monitor.h \
- pb.h penalty.h prim.h
+ pb.h penalty.h prim.h session.h
 net.o: net.c log.h net.h
 pb.o: pb.c io.h pb.h
 penalty.o: penalty.c log.h penalty.h state.h io.h lobby.h msg.h session.h
 prim.o: prim.c prim.h io.h
 ratings.o: ratings.c io.h json.h log.h ratings.h state.h lobby.h msg.h
-results.o: results.c io.h log.h penalty.h state.h lobby.h msg.h results.h
+results.o: results.c io.h log.h penalty.h state.h lobby.h msg.h results.h \
+ session.h
 sandbox.o: sandbox.c sandbox.h log.h
 session.o: session.c bans.h state.h io.h lobby.h msg.h bcast.h \
  handshake.h log.h penalty.h prim.h results.h session.h smpr.h tick.h \
@@ -196,6 +197,7 @@ UNITTESTS =	tests/test_bop \
 		tests/test_chat_sender \
 		tests/test_client_rules \
 		tests/test_disconnect_notify \
+		tests/test_final_order \
 		tests/test_first_lap \
 		tests/test_grid \
 		tests/test_latency_relay \
@@ -229,6 +231,10 @@ tests/test_client_rules: tests/test_client_rules.c tests/join.h ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_disconnect_notify: tests/test_disconnect_notify.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
+tests/test_final_order: tests/test_final_order.c tests/board.h \
+		tests/race.h tests/results_file.h ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_first_lap: tests/test_first_lap.c ${TESTOBJS}
@@ -296,6 +302,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_chat_sender
 	tests/test_client_rules
 	tests/test_disconnect_notify
+	tests/test_final_order
 	tests/test_first_lap
 	tests/test_grid
 	tests/test_latency_relay

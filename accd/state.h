@@ -422,6 +422,7 @@ struct SessionState {
 						 * leave). */
 	uint8_t		last_phase;		/* tick.c: detect transitions */
 	int		results_written;	/* one-shot guard */
+	uint8_t		over;			/* the time penalties count */
 	int		grid_announced;		/* one-shot guard */
 
 	/*

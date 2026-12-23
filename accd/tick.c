@@ -1389,19 +1389,9 @@ tick_run(struct Server *s)
 			 * window was zero-width (postRace/postQualySeconds = 0
 			 * collapses ts[6]=ts[5] so compute_phase skips phase 6)
 			 * -- the !results_written guard keeps it to one emit.
+			 * The order is final since the phase change, which
+			 * the 0x36 above already shows.
 			 *
-			 * Flush + check driver-stint violations before
-			 * results serialize so any ExceededDriver
-			 * StintLimit DQ shows up in the result record.
-			 */
-			stint_check_violations(s);
-			/*
-			 * Stint checks may have DQ'd cars; re-sort so
-			 * 0x3e session results broadcast + results.json
-			 * emit positions with DQ'd cars at the bottom.
-			 */
-			session_recompute_standings(s);
-			/*
 			 * Update Trust rating based on race outcome.
 			 * Runs only once per session-complete (before
 			 * archive) so we don't inflate TR on repeated

@@ -489,6 +489,18 @@ overtime_close(struct Server *s, uint64_t now)
 }
 
 /*
+ * A session that is over, however it ended, has its final order. The time
+ * penalties count in a race from here on, in the leaderboard and in the
+ * results.
+ */
+static void
+session_over(struct Server *s)
+{
+	s->session.over = 1;
+	session_recompute_standings(s);
+}
+
+/*
  * The exe's weekend reset (FUN_14002aca0) writes the results of the
  * session it abandons when its connection list is empty, so a session
  * cut short because everyone left still leaves a file. SMPR monitors
@@ -506,6 +518,7 @@ session_dump_abandoned(struct Server *s)
 	for (i = 0; i < ACC_MAX_CARS; i++)
 		if (s->conns[i] != NULL && !s->conns[i]->is_smpr)
 			return;
+	session_over(s);
 	(void)results_write(s);
 	s->session.results_written = 1;
 }
@@ -932,6 +945,18 @@ session_is_practice_or_qualy(const struct Server *s)
 	return st == 0 || st == 4;	/* P=0, Q=4 */
 }
 
+int32_t
+session_total_time(const struct CarRaceState *race, int results)
+{
+	int64_t t = race->last_split_ms;
+
+	if (race->last_split_id == SPLIT_ID_NONE)
+		return INT32_MAX;
+	if (results)
+		t += penalty_total_ms(&race->pen);
+	return t < INT32_MAX ? (int32_t)t : INT32_MAX;
+}
+
 static int
 cmp_cars(const struct Server *s, const struct CarEntry *a,
     const struct CarEntry *b)
@@ -1009,11 +1034,13 @@ cmp_cars(const struct Server *s, const struct CarEntry *a,
 		    ? -1 : ra->last_split_id;
 		int sb = rb->last_split_id == SPLIT_ID_NONE
 		    ? -1 : rb->last_split_id;
+		int32_t ta = session_total_time(ra, s->session.over);
+		int32_t tb = session_total_time(rb, s->session.over);
 
 		if (sa != sb)
 			return sb - sa;
-		if (ra->last_split_ms != rb->last_split_ms)
-			return ra->last_split_ms < rb->last_split_ms ? -1 : 1;
+		if (ta != tb)
+			return ta < tb ? -1 : 1;
 	}
 	/* Cars that are still level, all of them before the first split. */
 	if (ra->grid_position != rb->grid_position) {
@@ -1175,6 +1202,12 @@ enter_phase(struct Server *s, uint8_t new_phase)
 	s->session.phase = new_phase;
 	s->session.phase_started_ms = mono_ms();
 	lobby_notify_session_changed(&s->lobby);
+	if (!s->session.over &&
+	    (new_phase == PHASE_COMPLETED || new_phase == PHASE_ADVANCE)) {
+		/* The last checks can still disqualify a car. */
+		stint_check_violations(s);
+		session_over(s);
+	}
 	/*
 	 * Kunos emits 0x36 on phase boundaries that change the
 	 * leaderboard record's cvar8 / phase-driven tail bytes (Q->R
