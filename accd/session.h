@@ -104,6 +104,13 @@ void	session_restart_current(struct Server *s);
 void	session_recompute_standings(struct Server *s);
 
 /*
+ * The car that leads the race, or -1. Like the exe take the first one of
+ * the order that is still connected. Disqualified cars are last there,
+ * however many laps they did.
+ */
+int	session_leader(const struct Server *s);
+
+/*
  * Epoch that session-elapsed times are measured from: the green flag
  * (ts[3]).  For practice and qualifying that is the end of the
  * pre-session countdown; for a race it is the position-triggered

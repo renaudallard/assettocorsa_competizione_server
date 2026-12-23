@@ -1062,6 +1062,21 @@ session_recompute_standings(struct Server *s)
 	}
 }
 
+int
+session_leader(const struct Server *s)
+{
+	int i, leader = -1;
+
+	for (i = 0; i < ACC_MAX_CARS; i++) {
+		if (!s->cars[i].used || s->cars[i].race.position < 1)
+			continue;
+		if (leader < 0 || s->cars[i].race.position <
+		    s->cars[leader].race.position)
+			leader = i;
+	}
+	return leader;
+}
+
 uint64_t
 session_green_ms(const struct Server *s)
 {
@@ -1494,8 +1509,7 @@ session_overtime_car_finished(struct Server *s, int car_id)
 	 * It fires once, the arm flag is cleared. ts[6] follows ts[5] as
 	 * in the schedule built by session_start.
 	 */
-	if (!s->session.overtime_leader_armed ||
-	    s->cars[car_id].race.position != 1)
+	if (!s->session.overtime_leader_armed || session_leader(s) != car_id)
 		return;
 	now = mono_ms();
 	s->session.overtime_leader_armed = 0;

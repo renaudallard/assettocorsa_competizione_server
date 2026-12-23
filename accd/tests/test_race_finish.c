@@ -20,6 +20,7 @@
 
 #include "handlers.h"
 #include "io.h"
+#include "penalty.h"
 #include "session.h"
 #include "state.h"
 
@@ -144,6 +145,39 @@ check_finish_order(void)
 }
 
 /*
+ * A car that is disqualified or has left does not lead the race. The next
+ * one takes the flag and the others follow.
+ */
+static void
+check_leader_out(int left)
+{
+	struct Server *s = race_in_overtime();
+	struct Conn *c[3];
+	int i;
+
+	for (i = 0; i < 3; i++)
+		c[i] = add_car(s, i, 11 - i, i + 1);
+	if (left)
+		conn_drop(s, c[0]);
+	else
+		(void)penalty_enqueue(s, 0, EXE_DQ, 3, 0, 0, 0,
+		    REASON_CUTTING);
+	cross(s, c[1]);
+	expect(s->cars[1].race.finished, left ?
+	    "race not finished after the car in front left" :
+	    "race not finished with a disqualified car in front");
+	expect(!s->session.overtime_leader_armed,
+	    "deadline not moved by the first car that finished");
+	cross(s, c[2]);
+	expect(s->cars[2].race.finished,
+	    "lapped car not finished after the leader");
+	for (i = left; i < 3; i++)
+		conn_drop(s, c[i]);
+	server_free(s);
+	free(s);
+}
+
+/*
  * The leader's finish moves the deadline to its crossing plus
  * sessionOverTimeSeconds, and reaching the deadline with a car still
  * out closes the race with the full postRaceSeconds.
@@ -223,6 +257,8 @@ int
 main(void)
 {
 	check_finish_order();
+	check_leader_out(0);
+	check_leader_out(1);
 	check_deadline();
 	check_departed_finisher();
 	check_long_stint(0, 0);

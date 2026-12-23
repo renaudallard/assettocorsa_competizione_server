@@ -429,9 +429,7 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 static int
 lap_session_over(const struct Server *s, int idx, uint32_t laps_before)
 {
-	uint32_t leader_laps = laps_before;
-	int leader_finished = 0;
-	int k;
+	int leader;
 
 	if (!session_is_race(s))
 		return s->session.phase >= PHASE_OVERTIME;
@@ -439,18 +437,11 @@ lap_session_over(const struct Server *s, int idx, uint32_t laps_before)
 		return 1;
 	if (s->session.phase < PHASE_OVERTIME)
 		return 0;
-	for (k = 0; k < ACC_MAX_CARS; k++) {
-		const struct CarEntry *ce = &s->cars[k];
-
-		if (k != idx && ce->driver_count > 0 &&
-		    (uint32_t)ce->race.lap_count > leader_laps) {
-			leader_laps = (uint32_t)ce->race.lap_count;
-			leader_finished = ce->race.finished;
-		}
-	}
-	if (laps_before >= leader_laps)
+	leader = session_leader(s);
+	if (leader < 0 ||
+	    (uint32_t)s->cars[leader].race.lap_count <= laps_before)
 		return 1;
-	return leader_finished;
+	return s->cars[leader].race.finished;
 }
 
 /* ----- 0x21 ACP_SECTOR_SPLIT (single) -> broadcast 0x3b ---------- */

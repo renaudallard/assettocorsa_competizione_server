@@ -126,12 +126,14 @@
   still moving on track (or, in P/Q, still on track), matching the
   stock server, so a slow finisher is not cut off; a 5-minute cap stops
   a stalled car from holding the lobby.  In a race a lapped car takes
-  the flag only after the leader has finished, and the lap that
-  finishes a car is marked session over in the standings, so the
-  client shows the checkered flag next to it.  Overtime ends at the
-  latest `sessionOverTimeSeconds` after 0:00, or after the leader's
-  finish in a race, and `postRaceSeconds` / `postQualySeconds` always
-  run in full afterwards, however overtime ended.
+  the flag only after the leader has finished (a car that is
+  disqualified or has left does not lead, however many laps it did),
+  and the lap that finishes a car is marked session over in the
+  standings, so the client shows the checkered flag next to it.
+  Overtime ends at the latest `sessionOverTimeSeconds` after 0:00, or
+  after the leader's finish in a race, and `postRaceSeconds` /
+  `postQualySeconds` always run in full afterwards, however overtime
+  ended.
 - **Position-based race start** — the green flag fires when the
   leader's normalised track position crosses a randomised trigger
   inside the configured green range, with no time fallback.
