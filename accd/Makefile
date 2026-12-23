@@ -182,8 +182,8 @@ smpr.o: smpr.c bcast.h state.h io.h lobby.h msg.h log.h monitor.h pb.h \
 state.o: state.c bcast.h state.h io.h lobby.h msg.h ratings.h handlers.h \
  log.h prim.h results.h session.h smpr.h tick.h
 tick.o: tick.c bcast.h state.h io.h lobby.h msg.h chat.h ratings.h \
- handshake.h log.h penalty.h prim.h entrylist.h results.h session.h \
- smpr.h tick.h handlers.h weather.h
+ handshake.h log.h prim.h entrylist.h results.h session.h smpr.h tick.h \
+ handlers.h weather.h
 weather.o: weather.c io.h log.h msg.h prim.h state.h lobby.h weather.h
 # --- header deps end ---
 
@@ -202,6 +202,7 @@ UNITTESTS =	tests/test_bop \
 		tests/test_latency_relay \
 		tests/test_leaderboard \
 		tests/test_open_lap \
+		tests/test_penalty_finish \
 		tests/test_penalty_queue \
 		tests/test_public_server \
 		tests/test_race_finish \
@@ -243,6 +244,10 @@ tests/test_leaderboard: tests/test_leaderboard.c tests/board.h tests/race.h ${TE
 	@${UNITTEST_LINK}
 
 tests/test_open_lap: tests/test_open_lap.c tests/race.h ${TESTOBJS}
+	@${UNITTEST_LINK}
+
+tests/test_penalty_finish: tests/test_penalty_finish.c tests/board.h \
+		tests/race.h ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_penalty_queue: tests/test_penalty_queue.c ${TESTOBJS}
@@ -292,6 +297,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_latency_relay
 	tests/test_leaderboard
 	tests/test_open_lap
+	tests/test_penalty_finish
 	tests/test_penalty_queue
 	tests/test_public_server
 	tests/test_race_finish

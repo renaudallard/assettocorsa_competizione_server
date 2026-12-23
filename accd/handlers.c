@@ -708,6 +708,14 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			s->cars[c->car_id].current_driver_index
 		    ].steam_id, has_cut, is_out_lap);
 
+		/*
+		 * A race car that takes the flag has no lap left to serve a
+		 * penalty in, so the race end checks and the conversion into
+		 * time come before the countdown (FUN_14012b380).
+		 */
+		if ((car_field & 0x0400) != 0 && session_is_race(s))
+			session_race_end_check_car(s, c->car_id);
+
 		/* DT/SG serve-deadline countdown.  Three racing laps to
 		 * serve, else auto-DQ.  The exe always DQs a serve miss
 		 * (allowAutoDQ does not soften it). */
@@ -839,7 +847,6 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			 */
 			if (car_field & 0x0400) {
 				s->cars[c->car_id].race.finished = 1;
-				session_race_end_check_car(s, c->car_id);
 				session_overtime_car_finished(s, c->car_id);
 			}
 			session_quali_drop_eligibility(s, c->car_id);

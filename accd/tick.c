@@ -64,7 +64,6 @@
 #include "io.h"
 #include "log.h"
 #include "msg.h"
-#include "penalty.h"
 #include "prim.h"
 #include "entrylist.h"
 #include "results.h"
@@ -1402,56 +1401,6 @@ tick_run(struct Server *s)
 			 * emit positions with DQ'd cars at the bottom.
 			 */
 			session_recompute_standings(s);
-			/*
-			 * Race-only: convert every car's unserved DT/SG
-			 * to the equivalent post-race time penalty
-			 * (DT->30 s, SG10->40 s, SG20->50 s, SG30->60 s),
-			 * matching exe FUN_140127440 invoked from
-			 * FUN_14012b380's session-over branch.  Run before
-			 * broadcast_session_results / results_write so the
-			 * converted-TP entries appear in both the 0x3e
-			 * broadcast and the per-session results.json.
-			 * Only meaningful in races; qualy / practice don't
-			 * have lap-bound DT/SG penalties to convert.
-			 * Gated on !results_written so we run exactly once
-			 * even if PHASE_COMPLETED ticks repeat.
-			 */
-			if (!s->session.results_written &&
-			    s->session_count > 0 &&
-			    s->sessions[s->session.session_index]
-				.session_type == 10) {
-				int j;
-				for (j = 0; j < ACC_MAX_CARS; j++) {
-					/*
-					 * Skip cars stint_check_violations
-					 * already penalized (stint / mandatory-
-					 * pit / no-stint): the exe applies one
-					 * race-end penalty per car
-					 * (FUN_14012b380 skips the DT/SG->TP
-					 * conversion FUN_140127440 when the
-					 * FUN_14012ae10 check fired), so don't
-					 * stack a converted DT/SG on top.
-					 */
-					if (s->cars[j].race.race_end_short_circuit)
-						continue;
-					penalty_convert_race_end(
-					    &s->cars[j].race.pen,
-					    (int16_t)s->cars[j].race.lap_count,
-					    (float)s->sessions[
-						s->session.session_index
-					    ].time_multiplier);
-				}
-				/*
-				 * The converted entries are consumed by
-				 * broadcast_session_results (0x3e) and
-				 * results.json; no 0x36 emit is needed in
-				 * PHASE_COMPLETED — kunos doesn't emit one.
-				 * The next 0x36 fires after session_advance
-				 * wraps the weekend back to session 0 (P)
-				 * when the deep-compare in the next tick
-				 * sees the queue cleared and cvar8 reset.
-				 */
-			}
 			/*
 			 * Update Trust rating based on race outcome.
 			 * Runs only once per session-complete (before

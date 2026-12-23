@@ -145,15 +145,7 @@ enum session_phase {
 	PHASE_RESULTS     = 8,	/* terminal: weekend over */
 };
 
-/* Penalty kinds matching the chat command set.
- *
- * PEN_TP30, PEN_TP40, PEN_TP50, PEN_TP60 are not directly issuable
- * by an admin command; they are materialised by penalty_convert_race_end()
- * at session-over for unserved DT / SG10 / SG20 / SG30 entries
- * respectively (handbook V.1.8.11, exe FUN_140127440).  They serialise
- * to ServerMonitorPenaltyShortcut wire value 14 (PostRaceTime) just
- * like PEN_TP5 / PEN_TP15.
- */
+/* Penalty kinds matching the chat command set. */
 enum penalty_kind {
 	PEN_NONE = 0,
 	PEN_RBL,	/* RemoveBestLaptime (kunos kind=7) */
@@ -162,8 +154,7 @@ enum penalty_kind {
 	PEN_SG10, PEN_SG10C,
 	PEN_SG20, PEN_SG20C,
 	PEN_SG30, PEN_SG30C,
-	PEN_DQ,
-	PEN_TP30, PEN_TP40, PEN_TP50, PEN_TP60	/* race-end conversions */
+	PEN_DQ
 };
 
 /*
@@ -197,14 +188,12 @@ struct PenaltyEntry {
 	uint8_t		category;	/* AC2 cat enum (drives results.json label) */
 	int32_t		laps_remaining;	/* drive-through countdown */
 	uint64_t	issued_ms;
-	uint8_t		race_end_tp;	/* race-end DT/SG->TP30..TP60 conversion target */
-	uint32_t	race_end_tp_ms;	/* converted time in ms (base * timeMultiplier) */
 	uint8_t		driver_index;	/* driver active when the penalty was
 					 * incurred; for results.json attribution */
 	int16_t		violation_lap;	/* 0-based lap index when the penalty was
 					 * incurred (= lap_count at issue time) */
 	int16_t		cleared_lap;	/* 0-based lap index when served/cleared
-					 * (= lap_count at serve/race-end time);
+					 * (= lap_count at serve/flag time);
 					 * -1 while still open */
 };
 
@@ -359,16 +348,6 @@ struct CarRaceState {
 						 * sector split counts, see
 						 * session_formation_seed */
 	uint8_t		disqualified;		/* PEN_DQ terminal flag */
-	uint8_t		race_end_short_circuit;	/* set when stint_check_
-						 * violations applied a stint /
-						 * mandatory-pit / no-stint
-						 * penalty; tells the race-end
-						 * DT/SG->TP conversion to skip
-						 * this car, mirroring the exe's
-						 * FUN_14012ae10-returns-1 ->
-						 * skip FUN_140127440 short-
-						 * circuit (one race-end penalty
-						 * per car) */
 	uint8_t		race_end_checked;	/* race-end checks already ran
 						 * for this car this session */
 	uint8_t		on_track;		/* mirrors exe car+0x153:

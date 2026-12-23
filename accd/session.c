@@ -1836,11 +1836,9 @@ stint_stop_tracking(struct Server *s, int car_id)
 /*
  * Race-end checks for one car (FUN_14012ae10): mandatory pit, then
  * DriverRanNoStint, then ExceededDriverStintLimit.  Runs once per car
- * and session.  The short circuit is only set when the penalty was
- * actually applied, so a car the queue refused still gets its DT/SG
- * conversion.
+ * and session. Returns 1 when the car got a penalty.
  */
-static void
+static int
 race_end_check_car(struct Server *s, int i, int is_race)
 {
 	struct CarEntry *car = &s->cars[i];
@@ -1848,7 +1846,7 @@ race_end_check_car(struct Server *s, int i, int is_race)
 	int d;
 
 	if (r->race_end_checked)
-		return;
+		return 0;
 	r->race_end_checked = 1;
 	/* Flush any in-progress stint before checking. */
 	stint_stop_tracking(s, i);
@@ -1857,7 +1855,7 @@ race_end_check_car(struct Server *s, int i, int is_race)
 	 * practice or qualifying can last as long as the session.
 	 */
 	if (!is_race || r->disqualified)
-		return;
+		return 0;
 
 	/*
 	 * Mandatory-pitstop violation (FUN_14012ae10 first DQ
@@ -1879,10 +1877,8 @@ race_end_check_car(struct Server *s, int i, int is_race)
 		 * both to 130 / cat 8.  One session-end violation per
 		 * car, so stop here.
 		 */
-		if (penalty_enqueue(s, i, EXE_DQ, 6, 0, 0, 0,
-		    REASON_IGNORED_MANDATORY_PIT) >= 0)
-			r->race_end_short_circuit = 1;
-		return;
+		return penalty_enqueue(s, i, EXE_DQ, 6, 0, 0, 0,
+		    REASON_IGNORED_MANDATORY_PIT) >= 0;
 	}
 
 	/*
@@ -1918,10 +1914,8 @@ race_end_check_car(struct Server *s, int i, int is_race)
 			 * is the correct reason here.  Category stays
 			 * 13 for the results.json label.
 			 */
-			if (penalty_enqueue(s, i, EXE_DQ, 13, 0, 1,
-			    0, REASON_EXCEEDED_DRIVER_STINT_LIMIT) >= 0)
-				r->race_end_short_circuit = 1;
-			return;
+			return penalty_enqueue(s, i, EXE_DQ, 13, 0, 1,
+			    0, REASON_EXCEEDED_DRIVER_STINT_LIMIT) >= 0;
 		}
 	}
 
@@ -1964,20 +1958,20 @@ race_end_check_car(struct Server *s, int i, int is_race)
 			 * correct reason here.  Category stays 12 for
 			 * the results.json label.
 			 */
-			if (penalty_enqueue(s, i, EXE_DQ, 12, 0,
+			return penalty_enqueue(s, i, EXE_DQ, 12, 0,
 			    1, 0,
-			    REASON_DRIVER_RAN_NO_STINT) >= 0)
-				r->race_end_short_circuit = 1;
-			return;	/* already DQ'd */
+			    REASON_DRIVER_RAN_NO_STINT) >= 0;
 		}
 	}
+	return 0;
 }
 
 /*
  * The exe (FUN_14012b380) runs the race-end checks as a car crosses
  * S/F in PHASE_OVERTIME or later, while it is still connected.  Called
  * from the lap handler when that crossing finishes the car, so a
- * driver who leaves after the flag cannot skip them.
+ * driver who leaves after the flag cannot skip them. A car that passes
+ * them has its pending drive-through or stop and go turned into time.
  */
 void
 session_race_end_check_car(struct Server *s, int car_id)
@@ -1989,7 +1983,8 @@ session_race_end_check_car(struct Server *s, int car_id)
 	car = &s->cars[car_id];
 	if (car->driver_count == 0 || car->race.lap_count == 0)
 		return;
-	race_end_check_car(s, car_id, session_is_race(s));
+	if (!race_end_check_car(s, car_id, session_is_race(s)))
+		penalty_convert(s, car_id);
 }
 
 void
@@ -2039,7 +2034,7 @@ stint_check_violations(struct Server *s)
 		if (!car->race.finished &&
 		    (uint32_t)car->race.lap_count < leader_laps)
 			continue;
-		race_end_check_car(s, i, is_race);
+		(void)race_end_check_car(s, i, is_race);
 	}
 }
 

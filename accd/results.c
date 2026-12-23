@@ -124,10 +124,8 @@ penalty_category_label(uint8_t category)
  * Map a penalty_kind to the results.json penalty name.
  * penaltyValue is the dump-record +0x70 field (FUN_14010f470:46), fed
  * from PenaltyEntry +0x70 = param_7 of FUN_140125f50, not +0x5c/param_3.
- * For a post-race DT/SG->TP conversion FUN_140127440 passes
- * param_7 = timeMultiplier * {30,40,50,60} seconds; the caller supplies
- * that value.  This helper defaults it to 0 for the live penalties[]
- * case, which accd does not reconstruct.
+ * This helper defaults it to 0 for the live penalties[] case, which
+ * accd does not reconstruct.
  */
 static void
 pen_kind_json(uint8_t kind, const char **name, int *value)
@@ -138,9 +136,6 @@ pen_kind_json(uint8_t kind, const char **name, int *value)
 	case PEN_SG10: case PEN_SG10C:	*name = "StopAndGo_10"; break;
 	case PEN_SG20: case PEN_SG20C:	*name = "StopAndGo_20"; break;
 	case PEN_SG30: case PEN_SG30C:	*name = "StopAndGo_30"; break;
-	case PEN_TP5: case PEN_TP15:
-	case PEN_TP30: case PEN_TP40:
-	case PEN_TP50: case PEN_TP60:	*name = "PostRaceTime"; break;
 	case PEN_DQ:			*name = "Disqualified"; break;
 	case PEN_RBL:			*name = "RemoveBestLaptime"; break;
 	default:			*name = "None"; break;
@@ -608,15 +603,8 @@ results_write(struct Server *s)
 				const char *pname;
 				int pvalue;
 
-				/*
-				 * The exe only emits penalties that passed
-				 * through FUN_140126b50 (pit-served) or were
-				 * marked by penalty_convert_race_end (race_end_tp
-				 * set).  TP penalties from admin /tp* commands
-				 * have served=0 and race_end_tp=0 and appear in
-				 * neither array in the exe.
-				 */
-				if (!p->served && p->race_end_tp == 0)
+				/* Time penalties go in the next list. */
+				if (!p->served)
 					continue;
 				pen_kind_json(p->kind, &pname, &pvalue);
 				if (!pen_first)
@@ -634,9 +622,11 @@ results_write(struct Server *s)
 				    pvalue);
 				fprintf(f, " \"violationInLap\": %d,",
 				    p->violation_lap);
+				/* The last lap also counts for later events. */
 				fprintf(f, " \"clearedInLap\": %d",
-				    (p->cleared_lap < 0 && p->race_end_tp == 0)
-				    ? 0 : p->cleared_lap);
+				    p->cleared_lap < 0 ? 0 :
+				    p->cleared_lap < cc->race.lap_count ?
+				    p->cleared_lap : cc->race.lap_count - 1);
 				fprintf(f, " }");
 				pen_first = 0;
 			}
@@ -644,64 +634,30 @@ results_write(struct Server *s)
 	}
 	fprintf(f, "\n  ],\n");
 	/*
-	 * post_race_penalties: the DT/SG penalties converted to a
-	 * post-race time penalty at race end.  FUN_14010ee90 emits this
-	 * as a third top-level array after penalties[].  accd flags the
-	 * conversion on the same queue entry via race_end_tp, so emit
-	 * those entries here with the converted TP kind.
+	 * post_race_penalties: the time penalties of each car as one total
+	 * in seconds, whether an administrator gave them or a pending DT/SG
+	 * was converted at the flag. The exe adds them up in one entry that
+	 * keeps no reason, driver or lap, so the file has the first of each.
 	 */
 	fprintf(f, "  \"post_race_penalties\": [");
 	{
-		int prp_first = 1, ci, pi;
+		int prp_first = 1, ci;
 
 		for (ci = 0; ci < ACC_MAX_CARS; ci++) {
-			struct CarEntry *cc = &s->cars[ci];
+			const struct CarEntry *cc = &s->cars[ci];
+			uint32_t ms = penalty_total_ms(&cc->race.pen);
 
-			if (cc->driver_count == 0)
+			if (cc->driver_count == 0 || ms == 0)
 				continue;
-			for (pi = 0; pi < cc->race.pen.count; pi++) {
-				const struct PenaltyEntry *p =
-				    &cc->race.pen.slots[pi];
-				const char *pname;
-				int pvalue;
-
-				if (p->race_end_tp == 0)
-					continue;
-				pen_kind_json(p->race_end_tp, &pname, &pvalue);
-				/*
-				 * The exe emits the converted time penalty in
-				 * seconds (FUN_140127440 param_7); accd stores
-				 * it in ms, so divide by 1000.
-				 */
-				pvalue = (int)(p->race_end_tp_ms / 1000);
-				if (!prp_first)
-					fprintf(f, ",");
-				fprintf(f, "\n    {");
-				fprintf(f, " \"carId\": %u,", cc->car_id);
-				fprintf(f, " \"driverIndex\": %u,",
-				    (unsigned)p->driver_index);
-				fprintf(f, " \"reason\": ");
-				fprint_json_str(f, penalty_category_label(p->category));
+			if (!prp_first)
 				fprintf(f, ",");
-				fprintf(f, " \"penalty\": ");
-				fprint_json_str(f, pname);
-				fprintf(f, ", \"penaltyValue\": %d,", pvalue);
-				/*
-				 * FUN_140127440:59 calls FUN_140125f50 with
-				 * param_3 (race-end timestamp) as violation_time
-				 * (+0x60).  FUN_140129b10's loop counts laps
-				 * whose start_time < violation_time, yielding N-1
-				 * (all completed laps).  p->cleared_lap holds
-				 * lap_count-1 (set by penalty_convert_race_end).
-				 * cleared_time stays -1.0 (fresh TP, never
-				 * served), so clearedInLap loop yields 0.
-				 */
-				fprintf(f, " \"violationInLap\": %d,",
-				    (int)p->cleared_lap);
-				fprintf(f, " \"clearedInLap\": %d", 0);
-				fprintf(f, " }");
-				prp_first = 0;
-			}
+			fprintf(f, "\n    { \"carId\": %u, \"driverIndex\": 0, "
+			    "\"reason\": \"Cutting\", "
+			    "\"penalty\": \"PostRaceTime\", "
+			    "\"penaltyValue\": %u, \"violationInLap\": 0, "
+			    "\"clearedInLap\": 0 }",
+			    (unsigned)cc->car_id, (unsigned)(ms / 1000));
+			prp_first = 0;
 		}
 	}
 	fprintf(f, "\n  ]\n");

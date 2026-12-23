@@ -135,32 +135,16 @@ void	penalty_clear_all(struct Server *s);
 const char *
 	penalty_name(uint8_t kind);
 
-/*
- * Compute the total post-race time penalty (ms) for a car.  Sums
- * explicit TP5/TP15 entries plus converts any unserved DT/SG at
- * session end to its time-penalty equivalent (30/40/50/60 s,
- * handbook V.1.8.11 / FUN_140127440 decomp).  Served entries and
- * laps_remaining == 0 are skipped.  Usable from tick.c result-
- * header emission and results.c JSON dump.
- */
+/* Time penalties of a car in ms, added to its race time at the end. */
 uint32_t
 	penalty_total_ms(const struct PenaltyQueue *q);
 
-
 /*
- * Convert every unserved DT/SG entry to the corresponding TP record
- * (DT -> TP30, SG10 -> TP40, SG20 -> TP50, SG30 -> TP60).  Mirrors
- * exe FUN_140127440 which is invoked from FUN_14012b380's session-
- * over branch (race only).  Call once at session end, before
- * results.c emits the per-car JSON, so the per-car queue shows the
- * converted-TP kinds rather than the unserved DT/SG kinds.
- *
- * The function is idempotent — calling it twice is safe (second
- * call finds no DT/SG entries to convert).
+ * Turn the pending drive-through or stop and go of a car that finished
+ * its race into a time penalty (FUN_140127440): 30 s for a DT and 40,
+ * 50 or 60 s for a SG, times the timeMultiplier of the race.
  */
-void
-	penalty_convert_race_end(struct PenaltyQueue *q, int16_t lap_count,
-	    float time_multiplier);
+void	penalty_convert(struct Server *s, int car_id);
 
 /* Build the chat string for a penalty issuance.  Suffix is chosen
  * from `reason` (e.g. " - cutting") unless `collision` is set, in

@@ -1242,9 +1242,9 @@ The penalty subsystem spans both directions of the sim protocol and an internal 
    append to inner Penalty record vector
 
          |
-         |  Race end (FUN_14012b380 session-over branch)
+         |  The car takes the flag
          v
-   accServer FUN_140127440 -> convert unserved DT/SG to
+   accServer converts its open DT/SG to
    PostRaceTime (DT->30 s, SG10->40 s, SG20->50 s,
    SG30->60 s) per handbook V.1.8.11
 ```
@@ -1430,7 +1430,7 @@ Other values (0..3, 6..N) are defined by the protocol but unused by the reimplem
 
 #### 5.8.9 Race-end conversion (FUN_140127440)
 
-At session end (race only), the exe walks every car's main PenaltySheet and converts unserved DT/SG entries to PostRaceTime per handbook V.1.8.11:
+When a race car takes the flag with a DT or SG still open, that crossing closes the penalty and adds time to the car's PostRaceTime total per handbook V.1.8.11:
 
 | from severity | log string | seconds added |
 |---|---|---|
@@ -1439,9 +1439,9 @@ At session end (race only), the exe walks every car's main PenaltySheet and conv
 | 3 (SG20) | `"Converted pending 20s S&G penalty to 50s time penalty"` | 50 |
 | 4 (SG30) | `"Converted pending 30s S&G penalty to 60s time penalty"` | 60 |
 
-Triggered only from `FUN_14012b380` (the lap-close session-over branch and abnormal-end branch). Practice / qualifying do NOT invoke this conversion — those sessions don't have lap-bound penalty serving.
+The lap that takes the flag does not count against the three laps to serve the penalty, so a car with one lap left gets the time and is not disqualified. A `0x36` sent right after the crossing already shows code 14 with the seconds. A car that never takes the flag keeps its penalty and gets no time. Neither does a car that got a penalty for a missed mandatory pit stop on the same crossing.
 
-> **`accd` parity**: was a known gap pre-v0.3.8 (`penalty_total_ms` returned the right total but the per-car PenaltyQueue was not rewritten with the converted TP entries — `results.json` and the post-race HUD showed the original DT/SG kinds rather than the `PostRaceTime` entries Kunos's exe emits).  **Fixed in v0.3.8 (commit `0f5ee2b`)** by adding `penalty_convert_race_end()` in `accd/penalty.c` plus four new enum values `PEN_TP30/40/50/60` and a session-end call site in `accd/tick.c`.  Rewires every unserved DT/SG entry to its post-race-time equivalent at race-only `PHASE_COMPLETED`, gated on `!results_written` so it runs exactly once.
+A total of 256 s or more disqualifies the car (see 5.8.2). Practice and qualifying have no conversion.
 
 #### 5.8.10 0x36 leaderboard penalty fields
 

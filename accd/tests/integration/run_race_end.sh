@@ -1,11 +1,9 @@
 #!/bin/sh
 # Race-end DT/SG -> TP conversion regression.
 # Uses a single 1-min Race session.  Bot sends a DT (cat=0:1:3) early
-# in the race and never serves it.  After PHASE_COMPLETED fires
-# (~ts[3] + overtime 10 s + aftercare ~10 s), the server runs
-# penalty_convert_race_end (mirror of exe FUN_140127440), which
-# rewrites the unserved DT to a TP30.  Compare the last 0x36 emit
-# (last two bytes of each car) between accd and kunos.
+# in the race and never serves it. The lap that takes the flag turns
+# it into 30 s of time penalty (exe FUN_140127440). Compare the last
+# 0x36 emit (last two bytes of each car) between accd and kunos.
 #
 # duration breakdown:
 #   pre = 5 s, race = 60 s, overtime = 10 s, aftercare = 10 s

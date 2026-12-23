@@ -224,8 +224,7 @@ check_departed_finisher(void)
 	cross(s, leader);
 	conn_drop(s, leader);
 	stint_check_violations(s);
-	expect(s->cars[0].race.pen.count > 0 &&
-	    s->cars[0].race.race_end_short_circuit,
+	expect(penalty_total_ms(&s->cars[0].race.pen) == 130000,
 	    "departed finisher escaped the mandatory pit penalty");
 	conn_drop(s, other);
 	server_free(s);

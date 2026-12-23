@@ -239,7 +239,7 @@ penalty_find_tp(const struct PenaltyQueue *q)
 	for (i = 0; i < q->count; i++) {
 		const struct PenaltyEntry *p = &q->slots[i];
 
-		if (p->served || p->race_end_tp != 0)
+		if (p->served)
 			continue;
 		if (p->kind == PEN_TP5 || p->kind == PEN_TP15)
 			return i;
@@ -716,10 +716,7 @@ penalty_clear(struct Server *s, int car_id)
 	 */
 	for (i = 0; i < q->count; i++) {
 		struct PenaltyEntry *p = &q->slots[i];
-		int is_tp = p->race_end_tp != 0 ||
-		    p->kind == PEN_TP5  || p->kind == PEN_TP15 ||
-		    p->kind == PEN_TP30 || p->kind == PEN_TP40 ||
-		    p->kind == PEN_TP50 || p->kind == PEN_TP60;
+		int is_tp = p->kind == PEN_TP5 || p->kind == PEN_TP15;
 		if (!is_tp && !p->served) {
 			/* Serve DT/SG/DQ in place so results.json gets clearedInLap. */
 			p->served = 1;
@@ -775,9 +772,7 @@ penalty_clear_all(struct Server *s)
  * intact.  Mirrors the stock server's /cleartp (admin action 7), which is
  * a time-penalty-only clear distinct from /clear's full PenaltySheet wipe
  * (verified against FUN_140021680's separate "clear" / "cleartp" arms and
- * the distinct "post race time penalties" race-control banner).  Targets
- * admin /tp5 /tp15 entries (PEN_TP5/PEN_TP15) and the race-end DT/SG -> TP
- * conversions (race_end_tp set, see penalty_convert_race_end).  The per-cat
+ * the distinct "post race time penalties" race-control banner).  The
  * escalation ladder is left untouched because the DT/SG entries it tracks
  * survive the clear.
  */
@@ -800,10 +795,7 @@ penalty_clear_tp(struct Server *s, int car_id)
 	    sizeof(s->cars[car_id].race.pen_state[EXE_TP]));
 	for (i = 0; i < q->count; i++) {
 		const struct PenaltyEntry *p = &q->slots[i];
-		int is_tp = p->race_end_tp != 0 ||
-		    p->kind == PEN_TP5 || p->kind == PEN_TP15 ||
-		    p->kind == PEN_TP30 || p->kind == PEN_TP40 ||
-		    p->kind == PEN_TP50 || p->kind == PEN_TP60;
+		int is_tp = p->kind == PEN_TP5 || p->kind == PEN_TP15;
 		if (is_tp)
 			continue;	/* drop this time penalty */
 		if (n != i)
@@ -822,172 +814,52 @@ penalty_clear_tp(struct Server *s, int car_id)
 uint32_t
 penalty_total_ms(const struct PenaltyQueue *q)
 {
-	uint64_t total = 0;
+	uint64_t ms;
 	int i;
 
-	if (q == NULL)
+	if ((i = penalty_find_tp(q)) < 0)
 		return 0;
-	for (i = 0; i < q->count; i++) {
-		const struct PenaltyEntry *p = &q->slots[i];
-		/*
-		 * race_end_tp is set by penalty_convert_race_end when an
-		 * unserved DT/SG would have escalated to a post-race TP.
-		 * Honor that here so total_ms reflects the converted
-		 * amount even though p->kind keeps the original wire code
-		 * (kunos's pq_emit shows DT/SG verbatim after race-end).
-		 */
-		if (p->race_end_tp != 0) {
-			total += p->race_end_tp_ms;
-			continue;
-		}
-		switch (p->kind) {
-		case PEN_TP5:
-		case PEN_TP15:
-			/*
-			 * Live PostRaceTime: laps_remaining holds the true
-			 * accumulated seconds (single per-car entry, see
-			 * penalty_set_tp), so charge that rather than the
-			 * coarse PEN_TP5 / PEN_TP15 enum bucket.
-			 */
-			if (p->laps_remaining > 0)
-				total += (uint64_t)p->laps_remaining * 1000u;
-			break;
-		case PEN_TP30:		total += 30000;		break;
-		case PEN_TP40:		total += 40000;		break;
-		case PEN_TP50:		total += 50000;		break;
-		case PEN_TP60:		total += 60000;		break;
-		case PEN_DT:
-		case PEN_DTC:
-			if (!p->served && p->laps_remaining > 0)
-				total += 30000;
-			break;
-		case PEN_SG10:
-		case PEN_SG10C:
-			if (!p->served && p->laps_remaining > 0)
-				total += 40000;
-			break;
-		case PEN_SG20:
-		case PEN_SG20C:
-			if (!p->served && p->laps_remaining > 0)
-				total += 50000;
-			break;
-		case PEN_SG30:
-		case PEN_SG30C:
-			if (!p->served && p->laps_remaining > 0)
-				total += 60000;
-			break;
-		default:
-			break;
-		}
-	}
 	/* A runaway client TP total must not wrap to a small time. */
-	return total > UINT32_MAX ? UINT32_MAX : (uint32_t)total;
+	ms = (uint64_t)q->slots[i].laps_remaining * 1000u;
+	return ms > UINT32_MAX ? UINT32_MAX : (uint32_t)ms;
 }
 
-
-/*
- * Convert every car's unserved DT / SG entries to the corresponding
- * post-race time penalty (DT -> 30 s, SG10 -> 40 s, SG20 -> 50 s,
- * SG30 -> 60 s) per handbook V.1.8.11 / exe FUN_140127440.  Called
- * from session.c at race-only session end; the converted entries
- * are kept in the queue (so results.json shows the converted-TP
- * kinds rather than the unserved DT/SG) but their `served` flag
- * stays false because TP penalties are not "served" — they're
- * applied as a final-time delta.  The same total ms still falls
- * out of penalty_total_ms because both code paths hit the same
- * 30/40/50/60-second buckets.
- */
 void
-penalty_convert_race_end(struct PenaltyQueue *q, int16_t lap_count,
-    float time_multiplier)
+penalty_convert(struct Server *s, int car_id)
 {
-	int i;
-	uint8_t new_kind;
-	uint32_t base_ms;
-	int car_dq = 0;
+	const struct PenaltyEntry *p;
+	uint8_t category, reason;
+	float factor;
+	int i, secs;
 
-	if (q == NULL)
+	if (car_id < 0 || car_id >= ACC_MAX_CARS)
 		return;
-	/*
-	 * KNOWN DIVERGENCE (not mirrored): the exe FUN_140127440 routes each
-	 * converted DT/SG through the live TP accumulator (FUN_140125f50
-	 * param_5=5), so a converted race-end TP folds onto any prior TP and
-	 * can cross the 256 s threshold to escalate into a DQ.  accd keeps the
-	 * conversion in-place (race_end_tp on the original entry) and does NOT
-	 * feed pen_state[EXE_TP].counter, so that escalation is skipped.
-	 * Routing it through the accumulator here would double-count the
-	 * post-race time (penalty_total_ms reads both race_end_tp and the TP
-	 * slot); fixing it correctly needs the penalty pcap harness
-	 * (run_tp_accum.sh / run_race_end.sh).  Only reachable with 256 s+ of
-	 * combined penalties, where the car finishes last either way.
-	 */
-	/*
-	 * An unserved DT/SG with laps_remaining == 0 has two sources.  The
-	 * serve-deadline countdown reaching 0 force-DQs the car (handlers.c),
-	 * so that DT/SG is superseded by the DQ and must NOT convert.  A
-	 * force=0 ladder escalation (DT -> SG30 terminal) also resets the
-	 * value to 0 on the wire but leaves the car classified, and the exe
-	 * FUN_140127440 still converts it -- that converter gates on the
-	 * +0x59 severity byte alone, with no laps-remaining check.  Tell the
-	 * two apart by the presence of a DQ entry: a DQ'd car's standings are
-	 * already terminal, so skip its zero-lap entries; otherwise convert.
-	 */
-	for (i = 0; i < q->count; i++)
-		if (q->slots[i].kind == PEN_DQ) {
-			car_dq = 1;
-			break;
-		}
-	for (i = 0; i < q->count; i++) {
-		struct PenaltyEntry *p = &q->slots[i];
-		if (p->served)
-			continue;
-		if (p->laps_remaining <= 0 && car_dq)
-			continue;
-		switch (p->kind) {
-		case PEN_DT:	case PEN_DTC:	new_kind = PEN_TP30; base_ms = 30000; break;
-		case PEN_SG10:	case PEN_SG10C:	new_kind = PEN_TP40; base_ms = 40000; break;
-		case PEN_SG20:	case PEN_SG20C:	new_kind = PEN_TP50; base_ms = 50000; break;
-		case PEN_SG30:	case PEN_SG30C:	new_kind = PEN_TP60; base_ms = 60000; break;
-		default:
-			continue;
-		}
-		/*
-		 * DO NOT rewrite p->kind.  Kunos's pcap (1-min race
-		 * scenario, run_race_end.sh) shows the original DT/SG
-		 * wire code STAYS in pq_emit + per-session result emit
-		 * even after race-end conversion.  Only penalty_total_ms
-		 * uses the converted target (kind 1->TP30 = 30 s, etc.)
-		 * to compute the post-race time delta.
-		 *
-		 * The per-car tail (handshake.c) hides the entry once
-		 * race_end_tp is set so AC2's active_pen widget doesn't
-		 * show a phantom DT after the race ends.
-		 *
-		 * Exe FUN_140127440 multiplies base seconds by the race
-		 * session's timeMultiplier (ServerConfiguration+0xac).
-		 */
-		p->race_end_tp = new_kind;
-		p->race_end_tp_ms = (uint32_t)((float)base_ms * time_multiplier);
-		p->collision = 0;
-		/*
-		 * Mirror FUN_140127440: after converting, exe calls
-		 * FUN_140126b50 to serve the original DT/SG entry at
-		 * race-end time T.  FUN_140129b10 then counts how many
-		 * laps started before T: all N completed laps qualify,
-		 * so the loop result is N-1 (0-indexed last lap).
-		 */
-		p->cleared_lap = (int16_t)(lap_count - 1);
-		/*
-		 * Preserve laps_remaining — kunos's 0x3e per-car tail
-		 * reads the original DT/SG value (e.g. 3 for a 3-cut
-		 * report) even after race-end conversion.  Clearing it
-		 * to 0 here would zero the b1 byte at the section end
-		 * (pcap diff 2026-05-11 race-end test).  penalty_total_ms
-		 * uses race_end_tp not laps_remaining so the converted
-		 * 30s/40s/50s/60s buckets are unaffected.
-		 */
-		/* kind, reason stay as-is — race-control / cutting / etc. */
+	if ((i = penalty_first_unserved_dtsg(&s->cars[car_id].race.pen)) < 0)
+		return;
+	p = &s->cars[car_id].race.pen.slots[i];
+	factor = (float)s->sessions[s->session.session_index].time_multiplier;
+	switch (penalty_exe_kind_of(p->kind)) {
+	case EXE_DT:
+		secs = 30;
+		break;
+	case EXE_SG10:
+		secs = 40;
+		break;
+	case EXE_SG20:
+		secs = 50;
+		break;
+	default:
+		secs = 60;
+		break;
 	}
+	secs = (int)(factor * (float)secs);
+	log_info("car %d finished with a pending %s, adding %d s", car_id,
+	    penalty_name(p->kind), secs);
+	category = p->category;
+	reason = p->reason;
+	penalty_serve_front(s, car_id);
+	(void)penalty_enqueue(s, car_id, EXE_TP, category, secs, 1, 0,
+	    reason);
 }
 
 const char *
@@ -997,10 +869,6 @@ penalty_name(uint8_t kind)
 	case PEN_NONE:		return "none";
 	case PEN_TP5:		return "5s time penalty";
 	case PEN_TP15:		return "15s time penalty";
-	case PEN_TP30:		return "30s time penalty";
-	case PEN_TP40:		return "40s time penalty";
-	case PEN_TP50:		return "50s time penalty";
-	case PEN_TP60:		return "60s time penalty";
 	case PEN_DT:		return "Drivethrough penalty";
 	case PEN_DTC:		return "Drivethrough penalty";
 	case PEN_SG10:		return "Stop and Go 10s penalty";
@@ -1038,15 +906,10 @@ penalty_wire_value(uint8_t kind, uint8_t reason)
 {
 	/*
 	 * kunos kind=5 (PostRaceTime) is universal: it produces wire 14
-	 * regardless of cat.  Our PEN_TP* family (TP5/TP15/TP30/TP40/
-	 * TP50/TP60) all map to the same exe kind=5, so emit wire 14
-	 * up-front before the per-reason switch.
+	 * regardless of cat.
 	 */
-	switch (kind) {
-	case PEN_TP5: case PEN_TP15:
-	case PEN_TP30: case PEN_TP40:
-	case PEN_TP50: case PEN_TP60:	return 14;
-	}
+	if (kind == PEN_TP5 || kind == PEN_TP15)
+		return 14;
 
 	switch (reason) {
 	case REASON_CUTTING:
