@@ -132,8 +132,9 @@ Server identity, access control, and policy toggles.
 .Bl -tag -width "doDriverSwapBroadcast" -compact
 .It Va allowAutoDQ
 Default 1.
-When 0, a missed DT/SG deadline is downgraded to a 30-second stop&go
-instead of auto-DQ.
+When 0, repeated track cutting ends in a 30-second stop&go instead of
+a disqualification.
+A missed DT/SG deadline still disqualifies.
 .It Va registerToLobby
 Default 0.
 When 1, registers with the Kunos lobby so the server is listed

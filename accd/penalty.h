@@ -24,12 +24,12 @@
  * SUCH DAMAGE.
  */
 /*
- * penalty.h -- penalty queue per car.
+ * penalty.h: penalties per car.
  *
- * Wraps the PenaltyQueue struct in state.h with helpers for
- * enqueueing, serving, clearing, and ticking.  Used by both
- * the chat command handlers (admin penalty assignment) and the
- * auto-penalty system in phase 9.
+ * A car has at most one open penalty, the last entry of its
+ * PenaltyQueue (state.h). The entries before it are closed and only
+ * kept for the results file. Time penalties are one total apart from
+ * the queue.
  */
 
 #ifndef ACCD_PENALTY_H
@@ -43,12 +43,12 @@
 int	penalty_kind_from_string(const char *cmd);
 
 /*
- * Exe penalty kind values used by FUN_140125f50 (param_5), 1..7:
+ * Exe penalty kind values used by FUN_140125f50 (param_5), 0..7:
  * 1=DriveThrough, 2=StopAndGo10, 3=StopAndGo20, 4=StopAndGo30,
- * 5=PostRaceTime, 6=Disqualified, 7=RemoveBestLaptime.  Kind 0 =
- * unused slot.  Kind 7 is qualifying-/hot-lap-mode-only and clears
- * the car's best lap time without engaging the DT/SG/DQ ladder; it
- * isn't routed through the per-car PenaltySheet at all.
+ * 5=PostRaceTime, 6=Disqualified, 7=RemoveBestLaptime. A client
+ * reports kind 0 for a cut that gained 20 s or more, it only counts as a
+ * second penalty. Kind 7 is qualifying-/hot-lap-mode-only and clears
+ * the car's best lap time. It stays the open penalty of the car.
  */
 enum penalty_exe_kind {
 	EXE_NONE = 0,
@@ -65,26 +65,15 @@ enum penalty_exe_kind {
 uint8_t	penalty_exe_kind_of(uint8_t pen_kind);
 
 /*
- * Reverse direction: exe kind (1..6) + collision + value back to our
- * PEN_* enum — distinguishes /dt vs /dtc and TP5 vs TP15 by value.
- */
-uint8_t	penalty_pen_kind_of(uint8_t exe_kind, int collision,
-			int32_t value);
-
-/*
- * Issue a penalty event matching FUN_140125f50 semantics.
- *   exe_kind  — 1..6 (see enum penalty_exe_kind)
- *   category  — exe local_res20, typically 8 for admin/auto events
- *   value     — counter increment (accumulates to threshold 0x100)
- *   force     — 0 = normal, 1 = admin-forced (skips certain gates)
- *   collision — "c" variant of admin command
- *   reason    — enum penalty_reason for wire translation
- * Fresh entries initialize counter to `value` and return without
- * materializing a Penalty.  Existing entries accumulate; when the
- * counter crosses 0x100 the function appends a Penalty to the car's
- * PenaltyQueue and steps the severity ladder (DT → SG30/DQ etc.).
- * Returns the slot index (>= 0) of the pushed or mutated entry on success,
- * -1 on invalid car, terminal/dedup path, or no-op.
+ * Give a car a penalty.
+ *   exe_kind: 0..7 (see enum penalty_exe_kind)
+ *   category: category of the report, 8 for race control
+ *   value: laps left to serve it, or the seconds of a time penalty
+ *   force: 1 = a second penalty disqualifies the car, where it otherwise
+ *   gets a stop and go of 30 s
+ *   collision: "c" variant of an admin command
+ *   reason: enum penalty_reason for wire translation
+ * Returns 0, or -1 when the penalty changes nothing.
  */
 int	penalty_enqueue(struct Server *s, int car_id,
 		uint8_t exe_kind, uint8_t category,
@@ -96,33 +85,24 @@ int	penalty_enqueue(struct Server *s, int car_id,
 uint16_t
 	penalty_wire_value(uint8_t kind, uint8_t reason);
 
-/*
- * True for the eight DT/SG kinds, including the collision variants.
- * Used by penalty_serve_front, the lap-end deadline tick, and the
- * pit-exit dwell check to decide which queue entries are
- * "serve-able" (TP and DQ are not).
- */
+/* True for the DT and SG kinds, the ones that a driver can serve. */
 int	penalty_kind_is_dtsg(uint8_t kind);
 
-/*
- * Find the slot index of the first unserved DT/SG entry in the
- * queue, or -1 if there is none.  Used by the lap-end deadline
- * tick, the pit-exit serve check, and penalty_serve_front itself
- * — all three previously open-coded the same scan.
- */
-int	penalty_first_unserved_dtsg(const struct PenaltyQueue *q);
+/* Slot of the open penalty in the queue, or -1 if there is none. */
+int	penalty_open(const struct PenaltyQueue *q);
 
 /*
- * The penalty shown next to a car: the disqualification when it has
- * one, else its latest open penalty. NULL when it has none.
+ * What the leaderboard shows for a car: the code of its open penalty,
+ * with the laps left in value, else the code and seconds of its time
+ * penalties. Returns 0 when it has neither.
  */
-const struct PenaltyEntry *
-	penalty_shown(const struct PenaltyQueue *q);
+uint16_t
+	penalty_shown(const struct PenaltyQueue *q, int32_t *value);
 
-/* Mark the front penalty as served (for stop-and-go / drive-through). */
-void	penalty_serve_front(struct Server *s, int car_id);
+/* The driver served the open penalty, a DQ stays. */
+void	penalty_serve(struct Server *s, int car_id);
 
-/* Clear all pending penalties for car_id (for /clear). */
+/* Clear the open penalty of car_id, a DQ too (for /clear). */
 void	penalty_clear(struct Server *s, int car_id);
 
 /* Clear only time penalties for car_id, leaving DT/SG/DQ (for /cleartp). */

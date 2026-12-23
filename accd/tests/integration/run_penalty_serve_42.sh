@@ -5,8 +5,7 @@
 # servers should clear the DT from the per-car tail of the final 0x36.
 #
 # Kunos's FUN_140126b50 removes the queue entry on 0x42; accd's
-# penalty_serve_front marks the entry served (same wire effect — both
-# zero out the tail bytes).
+# penalty_serve marks the entry served. Both zero out the tail bytes.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE"

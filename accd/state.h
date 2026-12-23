@@ -182,12 +182,10 @@ enum penalty_reason {
 
 struct PenaltyEntry {
 	uint8_t		kind;		/* enum penalty_kind */
-	uint8_t		collision;	/* /tp5c vs /tp5 */
-	uint8_t		served;
+	uint8_t		served;		/* closed: served, cleared or replaced */
 	uint8_t		reason;		/* enum penalty_reason (drives wire code) */
 	uint8_t		category;	/* AC2 cat enum (drives results.json label) */
 	int32_t		laps_remaining;	/* drive-through countdown */
-	uint64_t	issued_ms;
 	uint8_t		driver_index;	/* driver active when the penalty was
 					 * incurred; for results.json attribution */
 	int16_t		violation_lap;	/* 0-based lap index when the penalty was
@@ -200,22 +198,11 @@ struct PenaltyEntry {
 struct PenaltyQueue {
 	struct PenaltyEntry	slots[ACC_MAX_PENALTIES];
 	uint8_t			count;
+	int32_t			time_s;		/* time penalties, added at the
+						 * end, below PEN_TIME_MAX */
 };
 
-/*
- * Per-car PenaltySheet state matching FUN_140125f50 in accServer.exe.
- * Indexed by exe penalty kind (1=DT, 2=SG10, 3=SG20, 4=SG30, 5=TP,
- * 6=DQ; slot 0 unused).  Reports accumulate the `counter` field; when
- * it reaches 0x100 the timing module escalates via a new Penalty
- * append + a ladder step on `severity`.
- */
-struct PenaltySheetState {
-	int32_t		counter;
-	uint8_t		severity;
-	uint8_t		category;	/* exe local_res20, typically 8 */
-	uint64_t	issued_ms;
-	uint8_t		reason;
-};
+#define PEN_TIME_MAX	256	/* a car that would reach it is DQ'd */
 
 /*
  * Per-car race-state runtime info: laps, position, sector splits,
@@ -384,18 +371,6 @@ struct CarRaceState {
 						 * sessionOverTimeSeconds
 						 * elapses. */
 	struct PenaltyQueue	pen;
-	struct PenaltySheetState	pen_state[7];	/* exe kind 1..6 */
-	/*
-	 * Per-car DT/SG escalation ladder.  Kunos FUN_140125f50 keys
-	 * its PenaltySheet by carId (entry+0x28); category is stored
-	 * at +0x5c as metadata, NOT as a search key.  A second DT/SG
-	 * report for the same car steps the single per-car ladder
-	 * regardless of the incoming category.  dtsg_ladder_cat holds
-	 * the first report's category for the results.json label only.
-	 * Both are zeroed by penalty_clear and session reset.
-	 */
-	uint8_t		dtsg_ladder_sev;
-	uint8_t		dtsg_ladder_cat;
 	/*
 	 * Driver-stint tracking for FUN_14012ae10-style enforcement.
 	 * stint_start_ms = monotonic ms when the current driver most

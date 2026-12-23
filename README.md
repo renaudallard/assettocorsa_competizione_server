@@ -259,8 +259,10 @@
   `/broadcast` (aliases `/say`, `/announce`),
   `/debug <conditions|bandwidth|qos>`.  Driver `&` commands: `&swap`,
   `&delta <default|error|diff>`, `&formation`, `&connections`.
-- **Penalty system** — per-car queue, mandatory pitstop tracking,
-  3-lap deadline countdown for DT/SG with auto-DQ on miss.
+- **Penalty system** — one open penalty per car, which a second one
+  replaces with a harder one as on the stock server, and a separate
+  total of time penalties.  Mandatory pitstop tracking, 3-lap deadline
+  countdown for DT/SG with auto-DQ on miss.
   Pit-speeding is detected and reported by the AC2 client (the server
   relays it), matching the dedicated server.  The mandatory pit and
   driver stint checks run as each car takes the flag, so a driver who

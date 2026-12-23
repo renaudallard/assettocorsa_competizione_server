@@ -405,9 +405,9 @@ chat_do_penalty(struct Server *s, struct Conn *c, const char *cmd,
 			val = 5;
 		else if (kind == PEN_TP15)
 			val = 15;
-		if (penalty_enqueue(s, car_id, exe, 8, val, 0,
-		    collision, REASON_RACE_CONTROL) < 0)
-			return;
+		/* Announced like the exe does, even if it changes nothing. */
+		(void)penalty_enqueue(s, car_id, exe, 8, val, 0,
+		    collision, REASON_RACE_CONTROL);
 	}
 	penalty_format_chat(chat, sizeof(chat),
 	    (uint8_t)kind, REASON_RACE_CONTROL, collision, car_num);

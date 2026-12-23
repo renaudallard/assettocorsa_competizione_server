@@ -603,7 +603,6 @@ results_write(struct Server *s)
 				const char *pname;
 				int pvalue;
 
-				/* Time penalties go in the next list. */
 				if (!p->served)
 					continue;
 				pen_kind_json(p->kind, &pname, &pvalue);

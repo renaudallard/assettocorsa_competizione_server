@@ -10,8 +10,8 @@
 # Result on the wire: the leaderboard's 0x36 tail / chat broadcast
 # count would diverge from kunos.
 #
-# With the fix accd matches kunos byte-for-byte: one DQ on the queue,
-# one chat broadcast, one final 0x36 tail.
+# Like on kunos the /dq now replaces the open DQ, and the final 0x36
+# tail shows that one only.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE"

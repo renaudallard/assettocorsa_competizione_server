@@ -140,6 +140,11 @@ check_monitor(void)
 		PB_LBE_CURRENT_PENALTY << 3, 1,
 		PB_LBE_CURRENT_PENALTY_VALUE << 3, 3
 	};
+	/* A promoted stop and go counts below 0, shown as one byte. */
+	static const unsigned char below[] = {
+		PB_LBE_CURRENT_PENALTY << 3, 18,
+		PB_LBE_CURRENT_PENALTY_VALUE << 3, 0xff, 0x01
+	};
 	struct ByteBuf b;
 	struct Server *s;
 	struct Conn *c[1];
@@ -154,6 +159,17 @@ check_monitor(void)
 		if (memcmp(b.data + i, want, sizeof(want)) == 0)
 			found = 1;
 	expect(found, "drive-through not shown", "monitor");
+	bb_free(&b);
+
+	(void)penalty_enqueue(s, 0, EXE_SG10, 8, 3, 0, 0, REASON_RACE_CONTROL);
+	split(s, c[0], 0, 40000);
+	(void)cross(s, c[0], 120000, 130000, 0, fd[0]);
+	bb_init(&b);
+	expect(monitor_build_leaderboard(&b, s) == 0, "not written", "monitor");
+	for (i = 0, found = 0; i + sizeof(below) <= b.wpos; i++)
+		if (memcmp(b.data + i, below, sizeof(below)) == 0)
+			found = 1;
+	expect(found, "wrong value below 0", "monitor");
 	bb_free(&b);
 	teardown(s, 1, fd);
 }

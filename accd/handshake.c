@@ -856,7 +856,7 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 {
 	const struct CarRaceState *race = race_src != NULL
 	    ? race_src : &ec->race;
-	const struct PenaltyEntry *shown;
+	int32_t pen_value;
 	/*
 	 * Results-phase post-race time penalty fold (exe FUN_140128a80:
 	 * 460-467).  In the 0x3e race-results context the exe adds the car's
@@ -1146,11 +1146,9 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 	 * dispatcher's u16 output carries the wire code in byte 0 and
 	 * the per-penalty u8 (severity / laps) in byte 1.
 	 */
-	shown = penalty_shown(&race->pen);
-	if (wr_u8(bb, shown != NULL
-	    ? (uint8_t)penalty_wire_value(shown->kind, shown->reason) : 0) < 0)
+	if (wr_u8(bb, (uint8_t)penalty_shown(&race->pen, &pen_value)) < 0)
 		return -1;
-	if (wr_u8(bb, shown != NULL ? (uint8_t)shown->laps_remaining : 0) < 0)
+	if (wr_u8(bb, (uint8_t)pen_value) < 0)
 		return -1;
 	return 0;
 }

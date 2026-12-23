@@ -384,7 +384,8 @@ build_leaderboard_entry(struct ByteBuf *bb, const struct Server *s,
 	const struct CarEntry *car = &s->cars[car_idx];
 	const struct CarRaceState *race = &car->race;
 	const struct DriverInfo *d = NULL;
-	const struct PenaltyEntry *shown;
+	int32_t pen_value;
+	uint16_t pen_code;
 	int driving_conn = driving_conn_for_car(s, car_idx);
 	int k;
 	uint8_t idx;
@@ -453,12 +454,11 @@ build_leaderboard_entry(struct ByteBuf *bb, const struct Server *s,
 		return -1;
 
 	/* The penalty the leaderboard shows for the car. */
-	if ((shown = penalty_shown(&race->pen)) != NULL) {
-		if (pb_w_enum(bb, PB_LBE_CURRENT_PENALTY,
-		    penalty_wire_value(shown->kind, shown->reason)) < 0)
+	if ((pen_code = penalty_shown(&race->pen, &pen_value)) != 0) {
+		if (pb_w_enum(bb, PB_LBE_CURRENT_PENALTY, pen_code) < 0)
 			return -1;
 		if (pb_w_int32(bb, PB_LBE_CURRENT_PENALTY_VALUE,
-		    (uint8_t)shown->laps_remaining) < 0)
+		    (uint8_t)pen_value) < 0)
 			return -1;
 	}
 

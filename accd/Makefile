@@ -168,8 +168,7 @@ monitor.o: monitor.c bcast.h state.h io.h lobby.h msg.h log.h monitor.h \
  pb.h penalty.h prim.h
 net.o: net.c log.h net.h
 pb.o: pb.c io.h pb.h
-penalty.o: penalty.c log.h penalty.h state.h io.h lobby.h msg.h session.h \
- tick.h
+penalty.o: penalty.c log.h penalty.h state.h io.h lobby.h msg.h session.h
 prim.o: prim.c prim.h io.h
 ratings.o: ratings.c io.h json.h log.h ratings.h state.h lobby.h msg.h
 results.o: results.c io.h log.h penalty.h state.h lobby.h msg.h results.h
@@ -203,6 +202,7 @@ UNITTESTS =	tests/test_bop \
 		tests/test_leaderboard \
 		tests/test_open_lap \
 		tests/test_penalty_finish \
+		tests/test_penalty_ladder \
 		tests/test_penalty_queue \
 		tests/test_public_server \
 		tests/test_race_finish \
@@ -247,6 +247,10 @@ tests/test_open_lap: tests/test_open_lap.c tests/race.h ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_penalty_finish: tests/test_penalty_finish.c tests/board.h \
+		tests/race.h ${TESTOBJS}
+	@${UNITTEST_LINK}
+
+tests/test_penalty_ladder: tests/test_penalty_ladder.c tests/board.h \
 		tests/race.h ${TESTOBJS}
 	@${UNITTEST_LINK}
 
@@ -298,6 +302,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_leaderboard
 	tests/test_open_lap
 	tests/test_penalty_finish
+	tests/test_penalty_ladder
 	tests/test_penalty_queue
 	tests/test_public_server
 	tests/test_race_finish

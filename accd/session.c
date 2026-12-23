@@ -1786,11 +1786,7 @@ session_restart_current(struct Server *s)
  * session end when any of the FUN_14012ae10 conditions fires:
  *   ExceededDriverStintLimit  (some driver's total > driverStintTime)
  *   DriverRanNoStint          (a registered driver has 0 ms)
- * The IgnoredDriverStint DT fires from h_mandatory_pitstop_served
- * (handlers.c) when isMandatoryPitstopSwapDriverRequired=1 and the
- * pit-entry driver is still active at pit-served time.  Repeated
- * misses step the DT → SG30 → DQ ladder inside penalty_enqueue
- * (penalty.c) — one visible Penalty per miss.
+ * The IgnoredDriverStint penalty is reported by the client (0x41).
  */
 
 void

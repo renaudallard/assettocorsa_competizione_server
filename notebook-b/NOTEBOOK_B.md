@@ -1221,9 +1221,8 @@ The penalty subsystem spans both directions of the sim protocol and an internal 
               +---------------+---------------------+
               |   accServer FUN_140125f50           |
               |   (per-car PenaltySheet, kind 1..6) |
-              |   counter += value; @0x100 escalate |
-              |   ladder: DT -> SG10 -> SG20 ->     |
-              |   SG30 -> DQ                        |
+              |   time penalties add up, DQ at 256 s|
+              |   second DT or SG -> SG30 or DQ     |
               +---------------+---------------------+
                               |
               +-------+-------+-------+----------------+
@@ -1263,9 +1262,23 @@ The accServer's `FUN_140125f50` indexes a per-car PenaltySheet by `exe_kind` 1..
 | 6 | Disqualified | 6 | terminal; race result voided |
 | 7 | RemoveBestLaptime | — | clears the car's session best time (qualy / hot-lap mode) |
 
-**Severity ladder**: DT escalates to SG10 if not served by lap N+3, SG10→SG20→SG30→DQ on each subsequent escalation. The escalation step is `(force + 2) × 2` (so without `force`: DT→SG30, with `force=1`: DT→DQ via the SG30 step).
+**A car has one open penalty.** A second report closes it and opens a harder one with the category of the new report. The value is what the leaderboard shows next to the penalty, the laps left to serve it:
 
-The PostRaceTime kind has its own dedicated PenaltySheet at `Server+0x140f3` `+0x48..+0x50` (separate from the main DT/SG/DQ sheet at `+0x30..+0x38`). When TP `counter` reaches `0x100` it materialises a PostRaceTime Penalty record, then re-enters `FUN_140125f50` with `force=1, exe_kind=6` to also push a DQ — so accumulated TP can escalate to DQ.
+| open | new report | result |
+|---|---|---|
+| none | any | the reported penalty and value |
+| DT | DT or kind 0 | SG30, 3 laps |
+| DT | SG or RemoveBestLaptime | SG30 with 0 laps, a DQ for cutting |
+| SG10, SG20 | DT, SG, RemoveBestLaptime or kind 0 | SG30 with 3 laps, a DQ for cutting |
+| SG30 | DT, SG, RemoveBestLaptime or kind 0 | DQ for cutting, else no change |
+| DQ, RemoveBestLaptime | DT, SG, RemoveBestLaptime or kind 0 | no change |
+| any | DQ | DQ with the new category, value 0 |
+
+In a race the client picks the kind of a cut from the time it gained: a DT below 5 s (below 3 s only when the warnings are used up), SG10 below 8 s, SG20 below 12 s, SG30 below 17 s and a DQ below 20 s. From 20 s on it leaves the kind at 0, and the value too. On its own such a report has no effect.
+
+Every lap that is not an in-lap takes one off the value of a DT or SG, and at 0 the car is disqualified with the category of that penalty. An SG30 that starts with 0 laps goes negative and never gets there.
+
+**Time penalties** are one total per car apart from the open penalty. The leaderboard shows them, code 14 and the seconds, only while no other penalty is open. A report that would bring the total to 256 s or more leaves it as it is and disqualifies the car with category 8. A report of 0 s clears the total. A DQ for the ignored mandatory pit stop becomes a time penalty of 130 s.
 
 #### 5.8.3 Per-car PenaltySheet entry layout
 

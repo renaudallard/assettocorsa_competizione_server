@@ -574,6 +574,7 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 		 */
 		int valid_for_best = (car_field & 0x100f) == 0 &&
 		    lap_ms >= 1 && lap_ms <= 0x7ffffffe;
+		int pi;
 
 		/* Laps come from the client, so saturate. */
 		if (race->lap_count < INT32_MAX)
@@ -716,37 +717,26 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 		if ((car_field & 0x0400) != 0 && session_is_race(s))
 			session_race_end_check_car(s, c->car_id);
 
-		/* DT/SG serve-deadline countdown.  Three racing laps to
-		 * serve, else auto-DQ.  The exe always DQs a serve miss
-		 * (allowAutoDQ does not soften it). */
 		/*
-		 * DT/SG serve-deadline countdown.  Exe FUN_140125c60:104
-		 * iterates all penalty-sheet entries and decrements each
-		 * DT/SG entry's laps_remaining by one.  In-laps (bit 3 of
-		 * car_field) are excluded.  When any entry reaches zero the
-		 * entry's category is inherited into a force-DQ.
+		 * DT/SG serve-deadline countdown. The exe (FUN_140125c60:104)
+		 * takes a lap off an open DT/SG on every lap but an in-lap
+		 * (bit 3 of car_field). At zero the car is DQ'd for the same
+		 * category, whatever allowAutoDQ says.
 		 */
-		if (race->pen.count > 0 && (car_field & 0x0008) == 0) {
-			int pi;
-			for (pi = 0; pi < race->pen.count; pi++) {
-				struct PenaltyEntry *pe = &race->pen.slots[pi];
-				char chat[128];
-				if (pe->served || !penalty_kind_is_dtsg(pe->kind))
-					continue;
-				pe->laps_remaining--;
-				if (pe->laps_remaining == 0) {
-					uint8_t inherited = pe->reason;
-					uint8_t inherited_cat = pe->category;
-					log_info("Car %d failed to serve %s -> DQ",
-					    c->car_id, penalty_name(pe->kind));
-					(void)penalty_enqueue(s, c->car_id, EXE_DQ,
-					    inherited_cat, 0, 1, 0, inherited);
-					penalty_format_chat(chat, sizeof(chat),
-					    PEN_DQ, inherited, 0,
-					    s->cars[c->car_id].race_number);
-					chat_broadcast(s, chat, 4);
-				}
-			}
+		if ((pi = penalty_open(&race->pen)) >= 0 &&
+		    (car_field & 0x0008) == 0 &&
+		    penalty_kind_is_dtsg(race->pen.slots[pi].kind) &&
+		    --race->pen.slots[pi].laps_remaining == 0) {
+			struct PenaltyEntry pe = race->pen.slots[pi];
+			char chat[128];
+
+			log_info("Car %d failed to serve %s -> DQ",
+			    c->car_id, penalty_name(pe.kind));
+			(void)penalty_enqueue(s, c->car_id, EXE_DQ,
+			    pe.category, 0, 1, 0, pe.reason);
+			penalty_format_chat(chat, sizeof(chat), PEN_DQ,
+			    pe.reason, 0, s->cars[c->car_id].race_number);
+			chat_broadcast(s, chat, 4);
 		}
 
 		log_info("lap completed: car=%d lap=%d time=%dms clock=%d%s",
@@ -1411,9 +1401,10 @@ h_report_penalty(struct Server *s, struct Conn *c,
     const unsigned char *body, size_t len)
 {
 	struct Reader r;
-	uint8_t msg_id, category, kind;
+	uint8_t msg_id, category, kind, reason;
 	uint64_t timestamp;
 	int32_t value;
+	int force;
 
 	rd_init(&r, body, len);
 	if (rd_u8(&r, &msg_id) < 0 ||
@@ -1429,10 +1420,11 @@ h_report_penalty(struct Server *s, struct Conn *c,
 	 * Wire layout per FUN_1400142f0 case 0x41 + FUN_140125f50:
 	 *   u8  msg_id    = 0x41
 	 *   u8  category  → DSQ_* enum index (see client_category_to_reason)
-	 *   u8  kind      → exe param_5 (1=DT, 2=SG10, 3=SG20, 4=SG30,
-	 *                   5=TP, 6=DQ)
+	 *   u8  kind      → exe param_5 (0=none, 1=DT, 2=SG10, 3=SG20,
+	 *                   4=SG30, 5=TP, 6=DQ, 7=RBL)
 	 *   u64 timestamp → normalized via FUN_140042030 in exe
-	 *   i32 value     → counter increment (0..~3 typically)
+	 *   i32 value     → laps to serve it, 3 for the kinds 1 to 4,
+	 *                   or the seconds of a time penalty
 	 *
 	 * The exe forwards the client's kind unmodified to FUN_140125f50
 	 * (1400142f0:751).  The client uses this path to report its own
@@ -1448,21 +1440,33 @@ h_report_penalty(struct Server *s, struct Conn *c,
 	    (unsigned)kind, (unsigned long long)timestamp, (int)value);
 	if (c->car_id < 0 || c->car_id >= ACC_MAX_CARS)
 		return 0;
-	if (kind < EXE_DT || kind > EXE_RBL)
+	if (kind > EXE_RBL)
 		return 0;	/* out-of-enum: drop silently */
+	/*
+	 * force = 1 only when cat == 0 (Cutting) AND auto-DQ is
+	 * allowed, for any kind. FUN_1400142f0 case 0x41 gates the
+	 * cutting force on a RaceControl byte (+0x100) that defaults to
+	 * set, so kunos auto-DQs repeated cutting out of the box
+	 * (verified: the 4-bot ladder run DQs cutting with a default
+	 * config). allowAutoDQ is the operator control that clears it;
+	 * with allowAutoDQ=0 the ladder caps repeated cutting at SG30
+	 * instead of DQ. Non-cutting categories always force=0, which
+	 * also gates the cat=6 (IgnoredMandatoryPit) DQ-to-TP130
+	 * conversion.
+	 */
+	force = category == 0 && s->allow_auto_dq;
+	reason = client_category_to_reason(category);
 	if (kind == EXE_RBL) {
 		/*
 		 * RemoveBestLaptime, qualifying / hot-lap mode.  Clear the
 		 * car's best lap + best sectors AND enqueue an RBL entry so
 		 * the per-car tail of the next 0x36 carries the appropriate
 		 * wire code (6 for cutting, 12 for pit-speed, etc.) per
-		 * kunos's FUN_1400f03b0 dispatcher.  RBL is non-DQ and
-		 * kunos doesn't broadcast on it; the deep-compare in
-		 * broadcast_leaderboard_if_changed skips it the same way.
+		 * kunos's FUN_1400f03b0 dispatcher. A car keeps the first
+		 * one, a later RBL changes nothing there.
 		 */
 		struct CarRaceState *race = &s->cars[c->car_id].race;
 		int d;
-		uint8_t reason = client_category_to_reason(category);
 
 		race->best_lap_ms = 0;
 		for (d = 0; d < 3; d++)
@@ -1470,14 +1474,14 @@ h_report_penalty(struct Server *s, struct Conn *c,
 		log_info("0x41 RemoveBestLaptime: car=%d best lap cleared",
 		    c->car_id);
 		(void)penalty_enqueue(s, c->car_id, EXE_RBL, category,
-		    value, 0, 0, reason);
+		    value, force, 0, reason);
 		return 0;
 	}
 	/*
 	 * Note: we used to early-exit here on `disqualified`, but kunos
-	 * (FUN_140125f50) keeps processing 0x41 reports after a DQ —
-	 * the per-car tail bytes update with each new penalty even on a
-	 * disqualified slot.  Drop the gate for byte parity with kunos.
+	 * (FUN_140125f50) keeps processing 0x41 reports after a DQ, and
+	 * another DQ replaces the one that is open. Drop the gate for byte
+	 * parity with kunos.
 	 */
 	/*
 	 * Race-specific pre-green gate: block 0x41 before the green flag
@@ -1490,65 +1494,17 @@ h_report_penalty(struct Server *s, struct Conn *c,
 	 */
 	if (session_is_race(s) && !s->session.green_fired)
 		return 0;
-	/*
-	 * Primer filter.  The client fires 0x41 on every lap / violation
-	 * tick with value=0 as a register-severity heads-up; the exe's
-	 * FUN_140125f50 fresh-branch (140125f50:147-153) stores the kind
-	 * in the per-car-per-kind PenaltySheet without pushing a Penalty
-	 * onto the sheet's inner vector, so a value=0 DT/SG primer paints
-	 * nothing.  Our penalty_enqueue materialises on fresh, so drop those
-	 * primers here.
-	 *
-	 * EXCEPTION: a client DQ self-report arrives as kind=EXE_DQ with
-	 * value=0 (the value field is meaningless for a DQ; every internal
-	 * exe DQ passes 0 too).  The exe MATERIALISES it — FUN_140125f50
-	 * sets the +0x59=6 DQ scalar consumed by the results/standings
-	 * builder FUN_140129b10, it does not drop it.  These are exactly the
-	 * four categories the server has no telemetry to infer: wrong-way
-	 * (10), lights-off (15), speeding-on-start (16), wrong-grid (17),
-	 * all already mapped in client_category_to_reason.  Let kind=EXE_DQ
-	 * through so accd applies them.
-	 */
-	/* Exe FUN_140125f50:86-89: kind=EXE_TP with value=0 clears the
-	 * TP accumulator (destructs all Penalty inner objects + zeroes
-	 * the descriptor).  Mirror that before the normal drop gate. */
+	/* A time penalty of 0 s clears the total (FUN_140125f50). */
 	if (value == 0 && kind == EXE_TP) {
 		penalty_clear_tp(s, c->car_id);
 		return 0;
 	}
-	if (value <= 0 && kind != EXE_DQ)
-		return 0;
-	{
-		uint8_t reason = client_category_to_reason(category);
-		/*
-		 * DT/SG value is the report's lap/cut count (always > 0 after
-		 * the primer drop).  A DQ carries value 0 (the exe ignores it),
-		 * so pass it verbatim — clamping negatives to 0 — to keep the
-		 * 0x36 tail b1 at 0 like the exe.
-		 */
-		int32_t val = value > 0 ? value : 0;
-
-		/*
-		 * force = 1 only when cat == 0 (Cutting) AND auto-DQ is
-		 * allowed.  FUN_1400142f0 case 0x41 gates the cutting force
-		 * on a RaceControl byte (+0x100) that defaults to set, so
-		 * kunos auto-DQs repeated cutting out of the box (verified:
-		 * the 4-bot ladder run DQs cutting with a default config).
-		 * allowAutoDQ is the operator control that clears it; with
-		 * allowAutoDQ=0 the ladder caps repeated cutting at SG30
-		 * instead of DQ, consistent with how accd already gates its
-		 * other auto-DQ paths (lap-end serve, pit speeding).
-		 * Non-cutting categories always force=0, which also gates the
-		 * cat=6 (IgnoredMandatoryPit) DQ-to-TP130 conversion.
-		 */
-		int force = (category == 0 && s->allow_auto_dq) ? 1 : 0;
-		log_info("client-reported penalty: car=%d kind=%u "
-		    "category=%u -> reason=%u",
-		    c->car_id, (unsigned)kind, (unsigned)category,
-		    (unsigned)reason);
-		(void)penalty_enqueue(s, c->car_id, kind, category, val,
-		    force, 0, reason);
-	}
+	log_info("client-reported penalty: car=%d kind=%u "
+	    "category=%u -> reason=%u",
+	    c->car_id, (unsigned)kind, (unsigned)category,
+	    (unsigned)reason);
+	(void)penalty_enqueue(s, c->car_id, kind, category,
+	    value > 0 ? value : 0, force, 0, reason);
 	return 0;
 }
 
@@ -1573,31 +1529,11 @@ h_lap_tick(struct Server *s, struct Conn *c,
 	    (unsigned)c->conn_id, c->car_id,
 	    (unsigned long long)ts_raw);
 	/*
-	 * Mirror exe FUN_140126b50: when the client signals it has
-	 * cleared its pending DT/SG penalty (the client engine flips
-	 * the penalty-pending flag from active to cleared and emits
-	 * 0x42 with the supplied wallclock), mark the front pending
-	 * DT/SG entry as served on the server side too.  Other paths
-	 * (pit-exit dwell check, mandatory-pitstop-served, /clear
-	 * admin command) already serve penalties, so this is a
-	 * redundancy guard for the case where the client serves a
-	 * penalty without going through one of those paths.
+	 * The client decides that its driver served the penalty, there is no
+	 * check on the server (FUN_140126b50). The exe would also lift a DQ
+	 * here, which would let a client undo its own.
 	 */
-	if (c->car_id >= 0 && c->car_id < ACC_MAX_CARS) {
-		penalty_serve_front(s, c->car_id);
-		/*
-		 * The 0x36 per-car tail (car+0x200/+0x201) reflects the
-		 * head unserved penalty's wire_code + value; marking an
-		 * entry served changes the tail bytes from (e.g.) 01 03
-		 * back to 00 00, but the leaderboard cache only re-emits
-		 * on a pending-flag drain.  Request an emit here so the
-		 * next tick picks up the cleared tail; otherwise the
-		 * stale (01 03) bytes sit in the cache for the rest of
-		 * the session and run_penalty_serve_42 sees accd diverge
-		 * from kunos.
-		 */
-		leaderboard_request_emit(s);
-	}
+	penalty_serve(s, c->car_id);
 	return 0;
 }
 

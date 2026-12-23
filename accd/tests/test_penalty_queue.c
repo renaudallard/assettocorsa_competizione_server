@@ -1,7 +1,6 @@
 /*
- * Penalty queue eviction: once a car has ACC_MAX_PENALTIES entries a
- * new one drops the oldest served entry, never a live penalty while a
- * served one is left to drop.
+ * Once a car had ACC_MAX_PENALTIES penalties, a new one drops the oldest
+ * from the queue and is its open penalty like any other.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -21,7 +20,7 @@ main(void)
 {
 	struct Server *s;
 	struct PenaltyQueue *q;
-	int i, live_dt = 0;
+	int i, open = 0, live_dt;
 
 	if ((s = calloc(1, sizeof(*s))) == NULL) {
 		perror("calloc");
@@ -32,19 +31,25 @@ main(void)
 	s->cars[0].driver_count = 1;
 	q = &s->cars[0].race.pen;
 
-	if (penalty_enqueue(s, 0, EXE_DT, 1, 0, 1, 0, 0) < 0) {
+	for (i = 0; i < ACC_MAX_PENALTIES; i++) {
+		(void)penalty_enqueue(s, 0, EXE_SG10, 8, 3, 0, 0,
+		    REASON_RACE_CONTROL);
+		penalty_serve(s, 0);
+	}
+	if (penalty_enqueue(s, 0, EXE_DT, 8, 3, 0, 0,
+	    REASON_RACE_CONTROL) < 0) {
 		fprintf(stderr, "FAIL: DT not queued\n");
 		return 1;
 	}
-	for (i = 0; i < ACC_MAX_PENALTIES; i++)
-		(void)penalty_enqueue(s, 0, EXE_RBL, 1, 0, 0, 0, 0);
 	for (i = 0; i < q->count; i++)
-		if (q->slots[i].kind == PEN_DT && !q->slots[i].served)
-			live_dt = 1;
+		open += !q->slots[i].served;
+	live_dt = q->count == ACC_MAX_PENALTIES && open == 1 &&
+	    q->slots[ACC_MAX_PENALTIES - 1].kind == PEN_DT &&
+	    penalty_open(q) == ACC_MAX_PENALTIES - 1;
 	server_free(s);
 	free(s);
 	if (!live_dt) {
-		fprintf(stderr, "FAIL: a full queue evicted the live DT\n");
+		fprintf(stderr, "FAIL: a full queue lost the open DT\n");
 		return 1;
 	}
 	printf("PASS: a full penalty queue keeps its live penalty\n");
