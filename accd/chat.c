@@ -1110,13 +1110,15 @@ chat_process(struct Server *s, struct Conn *c, const char *text)
 	/*
 	 * &formation: per-car formation state dump (diagnostic), matching the
 	 * exe (FUN_14001be10).  Driver-open.  Reports each car's start state:
-	 * lead (race leader), Track (on the racing surface) or !Track.
+	 * lead (the car that starts the race), Track (on the racing surface)
+	 * or !Track.
 	 */
 	if (chat_prefix(text, "&formation")) {
 		char line[256];
 		size_t off;
-		int i, wrote;
+		int i, leader, wrote;
 
+		leader = session_start_leader(s);
 		wrote = snprintf(line, sizeof(line), "Starts:");
 		off = (wrote > 0) ? (size_t)wrote : 0;
 		for (i = 0; i < ACC_MAX_CARS && off < sizeof(line) - 1; i++) {
@@ -1125,7 +1127,7 @@ chat_process(struct Server *s, struct Conn *c, const char *text)
 
 			if (!car->used)
 				continue;
-			if (car->race.position == 1)
+			if (i == leader)
 				st = "lead";
 			else if (car->race.on_track)
 				st = "Track";

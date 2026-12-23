@@ -141,11 +141,11 @@
   `formationLapType: 0`, `1` or `4` runs the verbose path
   (`FUN_14012f4a0`) with a uniform 3000-5500 ms phase-4 window and
   a "Race start initialized" system chat (the exe force-downgrades 1
-  to 3 on public servers).  The leader is
-  also gated on the exe's per-car eligibility check
-  (`FUN_1400428d0` + `FUN_1400431e0`): it must have reported location
-  `Track` via `0x32`, so a car still parked in the paddock cannot fire
-  the green flag.  With `formationLapType: 0` and
+  to 3 on public servers).  The leader is the first car of the grid,
+  whatever the order on the track, that passes the exe's per-car
+  eligibility check (`FUN_1400428d0` + `FUN_1400431e0`): it must have
+  reported location `Track` via `0x32`, so a car still parked in the
+  paddock cannot fire the green flag.  With `formationLapType: 0` and
   `shortFormationLap: 0` it must also have driven through 0.6-0.7 of
   the formation lap or reported a sector, and the first sector that a
   car reports before it got there is dropped.

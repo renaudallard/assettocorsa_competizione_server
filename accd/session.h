@@ -164,6 +164,11 @@ void	session_overtime_car_finished(struct Server *s, int car_id);
 void	session_quali_drop_eligibility(struct Server *s, int car_id);
 
 /*
+ * The car that starts the race when it reaches the start zone, or -1.
+ */
+int	session_start_leader(const struct Server *s);
+
+/*
  * Race formation-/green-flag position gate (FUN_14012f4a0 equivalent).
  * Called every tick during race PHASE_PRE_SESSION with the leader's
  * normalized track position (0..1) and current monotonic ms.  Flips

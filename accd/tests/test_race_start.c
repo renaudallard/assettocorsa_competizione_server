@@ -3,6 +3,8 @@
  * the formation zone starts. The race length only matters in an event
  * that the lobby sends to a competition server.
  *
+ * The first car of the grid starts the race, wherever the others are.
+ *
  * Only a full formation lap with formationLapType 0 makes a car drive
  * through 0.6-0.7 of the lap before it can start the race. A car that
  * did not by the time the race is green loses its first sector.
@@ -21,6 +23,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "chat.h"
 #include "handlers.h"
 #include "handshake.h"
 #include "io.h"
@@ -249,6 +252,87 @@ test_start(void)
 	close(fb);
 }
 
+/* The lead car according to the &formation command, or NULL. */
+static const char *
+lead_car(struct Server *s, struct Conn *c, int fd)
+{
+	static char text[8192];
+	char buf[4096], *lead, *start;
+	size_t n = 0;
+	ssize_t i, got;
+
+	while (read(fd, buf, sizeof(buf)) > 0)
+		continue;
+	(void)chat_process(s, c, "&formation");
+	/* A character has 4 bytes there, drop those that are 0. */
+	while ((got = read(fd, buf, sizeof(buf))) > 0)
+		for (i = 0; i < got && n < sizeof(text) - 1; i++)
+			if (buf[i] != '\0')
+				text[n++] = buf[i];
+	text[n] = '\0';
+	if ((lead = strstr(text, ":lead")) == NULL)
+		return NULL;
+	*lead = '\0';
+	return (start = strrchr(text, ' ')) != NULL ? start + 1 : NULL;
+}
+
+/*
+ * A full formation lap with the second car of the grid ahead of the first
+ * one. At the line the clients report the formation lap as a lap of -1 ms.
+ */
+static void
+test_pole_behind(uint8_t formation_type)
+{
+	struct Server *s = new_race(formation_type, 0);
+	struct Conn *c[2];
+	float pos[2] = { 0.05f, 0.15f };
+	const char *lead;
+	int fd[2], i;
+
+	c[0] = join(s, "S76561199000000001", &fd[0]);
+	c[1] = join(s, "S76561199000000002", &fd[1]);
+	tick_run(s);
+	for (i = 0; i < 2; i++)
+		s->cars[c[i]->car_id].race.on_track = 1;
+	s->session.green_trigger = 0.98f;
+	while (pos[0] < 0.955f) {
+		for (i = 0; i < 2; i++) {
+			struct ByteBuf b;
+
+			pos[i] += 0.01f;
+			if (pos[i] >= 0.33f && pos[i] < 0.34f)
+				(void)sector_counts(s, c[i]);
+			if (pos[i] >= 1.0f) {
+				pos[i] -= 1.0f;
+				bb_init(&b);
+				(void)wr_u8(&b, 0x21);
+				(void)wr_i32(&b, -1);		/* lap time */
+				(void)wr_i32(&b, 180000);	/* client clock */
+				(void)wr_u8(&b, 0);
+				(void)wr_u16(&b, 0);		/* lap flags */
+				(void)wr_u8(&b, 0);
+				(void)h_sector_split_single(s, c[i], b.data,
+				    b.wpos);
+				bb_free(&b);
+			}
+			place(s, c[i], pos[i]);
+		}
+		expect(!s->session.green_fired,
+		    "race started before the first car of the grid got there");
+	}
+	expect(s->cars[c[1]->car_id].race.lap_count == 1,
+	    "formation lap not counted");
+	lead = lead_car(s, c[1], fd[1]);
+	expect(lead != NULL && strcmp(lead, "#1001") == 0,
+	    "&formation does not name the first car of the grid");
+	place(s, c[0], 0.985f);
+	expect(s->session.green_fired,
+	    "race not started by the first car of the grid");
+	free_server(s);
+	close(fd[0]);
+	close(fd[1]);
+}
+
 static void
 test_first_sector(void)
 {
@@ -288,6 +372,8 @@ main(void)
 	test_short_formation();
 	test_event();
 	test_start();
+	test_pole_behind(3);
+	test_pole_behind(4);
 	test_first_sector();
 	if (failed)
 		return 1;

@@ -1141,36 +1141,8 @@ tick_run(struct Server *s)
 	if ((s->session.phase == PHASE_PRE_SESSION ||
 	     s->session.phase == PHASE_SESSION) &&
 	    session_is_race(s) && !s->session.green_fired) {
-		int16_t best_pos = INT16_MAX;
-		int i, leader = -1;
+		int leader = session_start_leader(s);
 
-		/*
-		 * Leader pick (exe FUN_14002f710:273-276, FUN_1400428d0): the
-		 * first car in race order that is on track and not in the
-		 * pit lane. Once the formation zone is reached it also needs
-		 * its formation lap flag. A car that does not qualify is
-		 * passed over, so a driver who stays in the pits never holds
-		 * the start back.
-		 */
-		for (i = 0; i < ACC_MAX_CARS; i++) {
-			const struct CarEntry *car = &s->cars[i];
-
-			if (!car->used || !car->rt.has_data)
-				continue;
-			if (!car->race.on_track)
-				continue;
-			if ((car->last_sys_data & 0x20) != 0)
-				continue;
-			if (s->session.formation_ended &&
-			    !car->race.formation_lap_done)
-				continue;
-			if (car->race.position < 1)
-				continue;
-			if (car->race.position < best_pos) {
-				best_pos = car->race.position;
-				leader = i;
-			}
-		}
 		if (leader >= 0) {
 			float pos;
 

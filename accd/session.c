@@ -296,7 +296,7 @@ session_reset(struct Server *s, uint8_t session_index)
 		 * when the location *changes* — so a driver who's
 		 * already on the grid at session_start doesn't re-emit
 		 * one, and zeroing on_track here would leave the new
-		 * leader-pick gate (FUN_1400428d0 mirror in tick.c)
+		 * leader-pick gate in session_start_leader()
 		 * permanently blocked.  The remaining race-state
 		 * fields (laps, cuts, latches) all want the fresh
 		 * zero, so memset stays.
@@ -580,7 +580,7 @@ session_start(struct Server *s)
 		    (double)effective_formation_start(s));
 		/*
 		 * Seed on_track for cars already on the grid. The
-		 * green-flag leader gate (tick.c) requires on_track, but
+		 * leader gate in session_start_leader() requires on_track, but
 		 * the client only sends a 0x32 CAR_LOCATION_UPDATE on a
 		 * location CHANGE: a car spawned already on the race grid
 		 * never emits a Track transition, so on_track would stay 0,
@@ -679,6 +679,40 @@ compute_phase(const struct SessionState *ss, uint64_t now)
 	return PHASE_ADVANCE;
 }
 
+/*
+ * Leader pick for the start (exe FUN_14002f710:273-276, FUN_1400428d0): the
+ * first car of the grid that is on track and not in the pit lane. Once the
+ * formation zone is reached it also needs its formation lap flag. A car
+ * that does not qualify is passed over, so a driver who stays in the pits
+ * never holds the start back. The race order is of no use here, the clients
+ * report a full formation lap as a lap when they cross the line and that
+ * puts a car ahead of the pole position.
+ */
+int
+session_start_leader(const struct Server *s)
+{
+	int best = ACC_MAX_CARS + 1;
+	int i, leader = -1, slot;
+
+	for (i = 0; i < ACC_MAX_CARS; i++) {
+		const struct CarEntry *car = &s->cars[i];
+
+		if (!car->used || !car->rt.has_data || !car->race.on_track ||
+		    (car->last_sys_data & 0x20) != 0)
+			continue;
+		if (s->session.formation_ended &&
+		    !car->race.formation_lap_done)
+			continue;
+		/* A car without a grid slot comes last. */
+		slot = car->race.grid_position >= 0 ?
+		    car->race.grid_position : ACC_MAX_CARS;
+		if (slot < best) {
+			best = slot;
+			leader = i;
+		}
+	}
+	return leader;
+}
 
 int
 session_advance_race_triggers(struct Server *s, float leader_pos)
