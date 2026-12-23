@@ -357,18 +357,25 @@ def main():
         v = r.u8()
         label(o, 1, f"hud[{k}]", v)
     print("--- AssistRules (8 u8 + 2 f32 = 16 B) ---")
-    for k in range(2):
+    for name in ("auto_gear", "auto_clutch"):
         o = base()
         v = r.u8()
-        label(o, 1, f"asst.u8[{k}]", v)
-    for k in range(2):
+        label(o, 1, f"asst.{name}", v)
+    for name in ("stability_min", "stability_max"):
         o = base()
         v = r.f32()
-        label(o, 4, f"asst.f32[{k}]", v)
-    for k in range(6):
+        label(o, 4, f"asst.{name}", v)
+    for name in (
+        "auto_engine_start",
+        "auto_pit_limiter",
+        "auto_wiper",
+        "auto_lights",
+        "ideal_line",
+        "autosteer",
+    ):
         o = base()
         v = r.u8()
-        label(o, 1, f"asst.u8[{k + 2}]", v)
+        label(o, 1, f"asst.{name}", v)
     print("--- GraphicsRules (6 u8 = 6 B) ---")
     for k in range(6):
         o = base()

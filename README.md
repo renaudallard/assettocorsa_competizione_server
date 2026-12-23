@@ -552,7 +552,8 @@ the entry list are accepted.
 `stabilityControlLevelMax` is the most stability control a driver can
 use, in percent.  A `disable...` key set to `1` takes that aid away from
 every driver.  As on the stock server, a public server ignores this
-file.
+file, and `disableAutoClutch`, `disableAutoEngineStart`,
+`disableAutoWiper` and `disableAutoLights` are accepted but do nothing.
 
 </details>
 

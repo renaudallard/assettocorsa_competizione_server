@@ -1102,13 +1102,10 @@ config_load(struct Server *s, const char *cfg_dir)
 	}
 
 	/*
-	 * assistRules.json — per-handbook III.2.5.  All fields default
-	 * to 0 = allowed (ACC convention).  The handshake builder
-	 * (handshake.c:130) maps 0 to wire value 2 ("no restriction")
-	 * and 1 to wire value 1 ("disabled"), so unset operators get
-	 * the spec's permissive default.  Optional file: missing /
-	 * unparseable assistRules.json leaves everything at zero. Public
-	 * servers allow every assist (FUN_14002aca0:488).
+	 * assistRules.json, handbook III.2.5. Optional, every aid is allowed
+	 * without it. Public servers allow every aid too (FUN_14002aca0:488).
+	 * The exe reads the clutch, engine start, wiper and lights keys but no
+	 * longer acts on them.
 	 */
 	{
 		struct json_node *assist;
@@ -1135,44 +1132,25 @@ config_load(struct Server *s, const char *cfg_dir)
 					sc = 100;
 				s->assist.stability_control_max = (uint8_t)sc;
 			}
-			s->assist.disable_autosteer = (uint8_t)
-			    json_obj_get_int(assist, "disableAutosteer",
-				s->assist.disable_autosteer);
-			s->assist.disable_auto_pit_limiter = (uint8_t)
-			    json_obj_get_int(assist,
-				"disableAutoPitLimiter",
-				s->assist.disable_auto_pit_limiter);
-			s->assist.disable_auto_gear = (uint8_t)
-			    json_obj_get_int(assist, "disableAutoGear",
-				s->assist.disable_auto_gear);
-			s->assist.disable_auto_clutch = (uint8_t)
-			    json_obj_get_int(assist, "disableAutoClutch",
-				s->assist.disable_auto_clutch);
-			s->assist.disable_ideal_line = (uint8_t)
-			    json_obj_get_int(assist, "disableIdealLine",
-				s->assist.disable_ideal_line);
-			s->assist.disable_auto_engine_start = (uint8_t)
-			    json_obj_get_int(assist,
-				"disableAutoEngineStart",
-				s->assist.disable_auto_engine_start);
-			s->assist.disable_auto_wiper = (uint8_t)
-			    json_obj_get_int(assist, "disableAutoWiper",
-				s->assist.disable_auto_wiper);
-			s->assist.disable_auto_lights = (uint8_t)
-			    json_obj_get_int(assist, "disableAutoLights",
-				s->assist.disable_auto_lights);
+			s->assist.disable_autosteer = json_obj_get_int(assist,
+			    "disableAutosteer",
+			    s->assist.disable_autosteer) > 0;
+			s->assist.disable_auto_pit_limiter =
+			    json_obj_get_int(assist, "disableAutoPitLimiter",
+			    s->assist.disable_auto_pit_limiter) > 0;
+			s->assist.disable_auto_gear = json_obj_get_int(assist,
+			    "disableAutoGear",
+			    s->assist.disable_auto_gear) > 0;
+			s->assist.disable_ideal_line = json_obj_get_int(assist,
+			    "disableIdealLine",
+			    s->assist.disable_ideal_line) > 0;
 			log_info("assistRules.json: stability_max=%u "
-			    "autosteer=%u pitlim=%u gear=%u clutch=%u "
-			    "ideal=%u engstart=%u wiper=%u lights=%u",
+			    "autosteer=%u pitlim=%u gear=%u ideal=%u",
 			    (unsigned)s->assist.stability_control_max,
 			    (unsigned)s->assist.disable_autosteer,
 			    (unsigned)s->assist.disable_auto_pit_limiter,
 			    (unsigned)s->assist.disable_auto_gear,
-			    (unsigned)s->assist.disable_auto_clutch,
-			    (unsigned)s->assist.disable_ideal_line,
-			    (unsigned)s->assist.disable_auto_engine_start,
-			    (unsigned)s->assist.disable_auto_wiper,
-			    (unsigned)s->assist.disable_auto_lights);
+			    (unsigned)s->assist.disable_ideal_line);
 			json_free(assist);
 		}
 	}

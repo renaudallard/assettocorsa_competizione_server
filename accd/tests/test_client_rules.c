@@ -33,7 +33,9 @@ static int failed;
 static const unsigned char anchor[] = {
 	0, 5, 0, 5, 0, 4, 0, 0, 0xcd, 0xcc, 0x4c, 0x3f
 };
-#define SHORT_FORMATION	28	/* offset from the anchor */
+/* Offsets from the anchor. */
+#define ASSIST_RULES	(-16)
+#define SHORT_FORMATION	28
 
 static struct Server *
 new_server(void)
@@ -88,7 +90,35 @@ int
 main(void)
 {
 	static const unsigned char full[] = { 0 }, brief[] = { 1 };
+	/*
+	 * Auto gear, auto clutch, stability control minimum and maximum,
+	 * engine start, pit limiter, wiper, lights, ideal line, autosteer.
+	 */
+	static const unsigned char allowed[] = {
+		2, 2, 0, 0, 0, 0, 0, 0, 0x80, 0x3f, 2, 2, 2, 2, 2, 2
+	};
+	static const unsigned char league[] = {
+		2, 2, 0, 0, 0, 0, 0, 0, 0x80, 0x3e, 2, 2, 2, 2, 2, 0
+	};
+	static const unsigned char none[] = {
+		0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 2, 0, 0
+	};
 	struct Server *s;
+
+	check(new_server(), ASSIST_RULES, allowed, sizeof(allowed),
+	    "every aid allowed");
+	s = new_server();
+	s->assist.stability_control_max = 25;
+	s->assist.disable_autosteer = 1;
+	check(s, ASSIST_RULES, league, sizeof(league),
+	    "25% stability control, no autosteer");
+	s = new_server();
+	s->assist.stability_control_max = 0;
+	s->assist.disable_autosteer = 1;
+	s->assist.disable_auto_pit_limiter = 1;
+	s->assist.disable_auto_gear = 1;
+	s->assist.disable_ideal_line = 1;
+	check(s, ASSIST_RULES, none, sizeof(none), "no aid allowed");
 
 	check(new_server(), SHORT_FORMATION, brief, 1, "short formation lap");
 	s = new_server();

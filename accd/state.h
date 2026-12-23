@@ -639,11 +639,7 @@ struct AssistRules {
 	uint8_t		disable_autosteer;
 	uint8_t		disable_auto_pit_limiter;
 	uint8_t		disable_auto_gear;
-	uint8_t		disable_auto_clutch;
 	uint8_t		disable_ideal_line;
-	uint8_t		disable_auto_engine_start;
-	uint8_t		disable_auto_wiper;
-	uint8_t		disable_auto_lights;
 };
 
 /*

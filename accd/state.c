@@ -296,6 +296,7 @@ server_init(struct Server *s)
 	s->green_trigger_end = 0.96f;
 	s->formation_lap_type = 3;
 	s->short_formation_lap = 1;	/* exe ServerSettings ctor default */
+	s->assist.stability_control_max = 100;	/* 0 is a valid limit */
 	s->write_latency_dumps = 0;
 	s->do_driver_swap_broadcast = 1;
 	s->session_overtime_s = 120;

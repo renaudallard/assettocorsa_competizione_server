@@ -116,17 +116,19 @@ check(int listed, const char *password, int cp, int public)
 	    s->dump_entry_list != !public ||
 	    s->mandatory_pit_count != (public ? 0 : 1) ||
 	    s->assist.disable_autosteer != !public ||
+	    s->assist.disable_ideal_line != 0 ||
 	    s->formation_lap_type != (public ? 3 : 1) ||
 	    s->short_formation_lap != public) {
 		fprintf(stderr, "FAIL: listed %d password '%s' cp %d: "
 		    "public %d slots %d wait %u forced list %d auto dq %d "
-		    "dump %d pit stops %d autosteer off %d formation %d "
-		    "short %d\n", listed,
+		    "dump %d pit stops %d autosteer off %d line off %d "
+		    "formation %d short %d\n", listed,
 		    password, cp, server_is_public(s), s->max_car_slots,
 		    (unsigned)s->pre_race_waiting_s, (int)s->force_entry_list,
 		    (int)s->allow_auto_dq, (int)s->dump_entry_list,
 		    (int)s->mandatory_pit_count,
 		    (int)s->assist.disable_autosteer,
+		    (int)s->assist.disable_ideal_line,
 		    (int)s->formation_lap_type, (int)s->short_formation_lap);
 		failed = 1;
 	}
@@ -150,7 +152,9 @@ main(void)
 	    "{ \"sessionType\": \"P\", \"sessionDurationMinutes\": 10 },"
 	    "{ \"sessionType\": \"R\", \"sessionDurationMinutes\": 20 } ] }");
 	put("eventRules.json", "{ \"mandatoryPitstopCount\": 1 }");
-	put("assistRules.json", "{ \"disableAutosteer\": 1 }");
+	/* Everything above 0 is true, also what does not fit in a byte. */
+	put("assistRules.json", "{ \"disableAutosteer\": 256, "
+	    "\"disableIdealLine\": -1 }");
 	put("entrylist.json", "{ \"forceEntryList\": 1, \"entries\": [ {"
 	    " \"drivers\": [ { \"playerID\": \"S76561199000000001\" } ],"
 	    " \"raceNumber\": 1 } ] }");

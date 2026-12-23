@@ -301,7 +301,13 @@ is the most stability control a driver can use, in percent.
 and
 .Dq disableIdealLine
 set to 1 take that aid away from every driver.
-As in the exe, a public server ignores this file.
+As in the exe, a public server ignores this file, and
+.Dq disableAutoClutch ,
+.Dq disableAutoEngineStart ,
+.Dq disableAutoWiper
+and
+.Dq disableAutoLights
+are accepted but do nothing.
 .It Pa bop.json
 Optional.
 Per track and car model ballast and restrictor.

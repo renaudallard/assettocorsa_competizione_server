@@ -134,27 +134,24 @@ write_season_entity(struct ByteBuf *bb, struct Server *s)
 	if (wr_u8(bb, 2) < 0) return -1;
 	if (wr_u8(bb, 2) < 0) return -1;
 
-	/* AssistRules. */
-	if (wr_u8(bb, s->assist.disable_ideal_line ?
-	    s->assist.disable_ideal_line : 2) < 0) return -1;
-	if (wr_u8(bb, s->assist.disable_autosteer ?
-	    s->assist.disable_autosteer : 2) < 0) return -1;
-	if (wr_f32(bb, 0.0f) < 0) return -1;
-	if (wr_f32(bb, s->assist.stability_control_max > 0
-	    ? (float)s->assist.stability_control_max / 100.0f
-	    : 1.0f) < 0) return -1;
-	if (wr_u8(bb, s->assist.disable_auto_pit_limiter ?
-	    s->assist.disable_auto_pit_limiter : 2) < 0) return -1;
-	if (wr_u8(bb, s->assist.disable_auto_gear ?
-	    s->assist.disable_auto_gear : 2) < 0) return -1;
-	if (wr_u8(bb, s->assist.disable_auto_clutch ?
-	    s->assist.disable_auto_clutch : 2) < 0) return -1;
-	if (wr_u8(bb, s->assist.disable_auto_engine_start ?
-	    s->assist.disable_auto_engine_start : 2) < 0) return -1;
-	if (wr_u8(bb, s->assist.disable_auto_wiper ?
-	    s->assist.disable_auto_wiper : 2) < 0) return -1;
-	if (wr_u8(bb, s->assist.disable_auto_lights ?
-	    s->assist.disable_auto_lights : 2) < 0) return -1;
+	/*
+	 * AssistRules (FUN_14011c4b0): 0 turns an aid off, 1 turns it on
+	 * and 2 leaves it to the driver. Like the exe
+	 * (FUN_14002aca0:448-483) never touch the clutch, engine start,
+	 * wiper and lights.
+	 */
+	if (wr_u8(bb, s->assist.disable_auto_gear ? 0 : 2) < 0) return -1;
+	if (wr_u8(bb, 2) < 0) return -1;	/* autoClutch */
+	if (wr_f32(bb, 0.0f) < 0) return -1;	/* stabilityControlLevelMin */
+	if (wr_f32(bb, (float)s->assist.stability_control_max / 100.0f) < 0)
+		return -1;
+	if (wr_u8(bb, 2) < 0) return -1;	/* autoEngineSwitch */
+	if (wr_u8(bb, s->assist.disable_auto_pit_limiter ? 0 : 2) < 0)
+		return -1;
+	if (wr_u8(bb, 2) < 0) return -1;	/* autoWiper */
+	if (wr_u8(bb, 2) < 0) return -1;	/* autoLights */
+	if (wr_u8(bb, s->assist.disable_ideal_line ? 0 : 2) < 0) return -1;
+	if (wr_u8(bb, s->assist.disable_autosteer ? 0 : 2) < 0) return -1;
 
 	/* GraphicsRules: stable defaults. */
 	if (wr_u8(bb, 0) < 0) return -1;

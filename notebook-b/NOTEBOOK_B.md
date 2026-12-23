@@ -631,12 +631,12 @@ for a default configuration):
 ```
 HudRules         u8[7]          (1 configured slot + 6 unset=2 sentinels)
 AssistRules      u8 u8 f32 f32 u8[6]
-                 (disable_ideal_line, disable_autosteer,
+                 (auto_gear, auto_clutch,
                   stability_min=0.0, stability_max=1.0,
-                  disable_auto_pit_limiter, disable_auto_gear,
-                  disable_auto_clutch, disable_auto_engine,
-                  disable_auto_wiper, disable_auto_lights;
-                  2 = "unset" sentinel)
+                  auto_engine_start, auto_pit_limiter,
+                  auto_wiper, auto_lights,
+                  ideal_line, autosteer;
+                  0 = off, 1 = on, 2 = up to the driver)
 GraphicsRules    u8[6]          (0 5 0 5 0 4 defaults)
 RealismRules     u8 u8 f32 u8 f32 f32 u8[9]
                  (0 0 grip=0.8 1 fuel=1.0 tyre=0.5 1 1 1 1 1 1 1 1 2;
