@@ -138,15 +138,17 @@
   Mirrors the exe's two formation variants: `formationLapType: 3`
   (default, matching the exe's constructor) runs the silent path
   (`FUN_14012f300`) with a 1000 ms phase-4 window and no chat.
-  `formationLapType: 1` or `4` runs the verbose path
+  `formationLapType: 0`, `1` or `4` runs the verbose path
   (`FUN_14012f4a0`) with a uniform 3000-5500 ms phase-4 window and
-  a "Race start initialized" system chat (private-server only; the
-  exe force-downgrades 1 to 3 on public servers).  The leader is
+  a "Race start initialized" system chat (the exe force-downgrades 1
+  to 3 on public servers).  The leader is
   also gated on the exe's per-car eligibility check
-  (`FUN_1400428d0` + `FUN_1400431e0`): must have reported location
-  `Track` via `0x32` and must have driven through the 0.6-0.7
-  formation-lap midpoint, so a car still parked in the paddock
-  cannot fire the green flag.
+  (`FUN_1400428d0` + `FUN_1400431e0`): it must have reported location
+  `Track` via `0x32`, so a car still parked in the paddock cannot fire
+  the green flag.  With `formationLapType: 0` and
+  `shortFormationLap: 0` it must also have driven through 0.6-0.7 of
+  the formation lap or reported a sector, and the first sector that a
+  car reports before it got there is dropped.
 - **Race grid from qualy** — race grid derived from the most recent
   prior qualifying session's finishing order, like the exe: connected
   cars are numbered in that order without gaps, then the connected
@@ -462,7 +464,7 @@ advertised slot count stays at `maxCarSlots`.
 | `lanDiscovery` | `1` | `0` closes the UDP 8999 discovery responder, so the server is invisible to the client's LAN and direct-IP find; it stays reachable via lobby registration or a known address and port. |
 | `useAsyncLeaderboard` | `0` | Leaderboard fan-out is event-driven (every standings change) in both modes; `1` also runs a 75 s heartbeat on top as a defense-in-depth refresh. |
 | `unsafeRejoin` | `0` | Default refuses fresh mid-race handshakes (race locked), matching the exe; `1` allows them.  Inverse of `isRaceLocked`, which overrides it when present. |
-| `formationLapType` | `3` | Race-start variant (matches exe ctor default). `3` / `5` = silent path (`FUN_14012f300`, 1000 ms phase-4 window, no chat — public-server default). `1` / `4` = verbose path (`FUN_14012f4a0`, random 3000-5500 ms window, "Race start initialized" chat — private servers only; the exe force-downgrades `1` to `3` on public). `2` is rejected and snapped to `3` by both the exe and accd. |
+| `formationLapType` | `3` | Race-start variant (matches exe ctor default). `3` / `5` = silent path (`FUN_14012f300`, 1000 ms phase-4 window, no chat — public-server default). `0` / `1` / `4` = verbose path (`FUN_14012f4a0`, random 3000-5500 ms window, "Race start initialized" chat; the exe force-downgrades `1` to `3` on public servers). `2` is rejected and snapped to `3` by both the exe and accd. |
 | `isPrepPhaseLocked` | `0` | `1` freezes the preparation phase; returning drivers still pass (same knob as the `/lockprep` admin command). |
 | `shortFormationLap` | `1` | `1` = short formation lap, `0` = full formation lap.  As on the stock server, a public server always uses `1`. |
 | `writeLatencyFileDumps` | `0` | `1` writes `results/latency_<timestamp>_<P|Q|R>.csv` — per-keepalive row per authenticated conn with `mono_ms,conn_id,steam_id,avg_rtt_ms,clock_offset_ms`.  Rotates at each session boundary. |

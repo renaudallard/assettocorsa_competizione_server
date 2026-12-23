@@ -1046,6 +1046,27 @@ broadcast_stats_udp(struct Server *s)
 	bb_free(&wb);
 }
 
+/*
+ * A car that drives through 0.6-0.7 of the lap before the green time has
+ * done its formation lap (exe FUN_1400431e0).
+ */
+static void
+note_formation_laps(struct Server *s)
+{
+	int i;
+
+	for (i = 0; i < ACC_MAX_CARS; i++) {
+		struct CarEntry *car = &s->cars[i];
+		float pos;
+
+		if (!car->used || !car->rt.has_data)
+			continue;
+		memcpy(&pos, &car->rt.scalar_44, sizeof(pos));
+		if (pos > 0.6f && pos < 0.7f)
+			car->race.formation_lap_done = 1;
+	}
+}
+
 void
 tick_run(struct Server *s)
 {
@@ -1115,84 +1136,39 @@ tick_run(struct Server *s)
 	 */
 	if ((s->session.phase == PHASE_PRE_SESSION ||
 	     s->session.phase == PHASE_SESSION) &&
-	    s->session_count > 0 &&
-	    s->sessions[s->session.session_index].session_type == 10 &&
-	    !s->session.green_fired) {
+	    session_is_race(s) && now_ms < s->session.ts[3])
+		note_formation_laps(s);
+	if ((s->session.phase == PHASE_PRE_SESSION ||
+	     s->session.phase == PHASE_SESSION) &&
+	    session_is_race(s) && !s->session.green_fired) {
+		int16_t best_pos = INT16_MAX;
 		int i, leader = -1;
 
 		/*
-		 * Per-car formation-mid latch (exe FUN_1400431e0).  One-shot
-		 * set when the car's normalized track position passes through
-		 * [0.6, 0.7] during the formation lap.  A car that never rolls
-		 * out of its paddock slot thus cannot gate the green flag even
-		 * if its reported norm_pos happens to fall in the trigger
-		 * window.
+		 * Leader pick (exe FUN_14002f710:273-276, FUN_1400428d0): the
+		 * first car in race order that is on track and not in the
+		 * pit lane. Once the formation zone is reached it also needs
+		 * its formation lap flag. A car that does not qualify is
+		 * passed over, so a driver who stays in the pits never holds
+		 * the start back.
 		 */
 		for (i = 0; i < ACC_MAX_CARS; i++) {
-			struct CarEntry *car = &s->cars[i];
-			float pos;
+			const struct CarEntry *car = &s->cars[i];
 
 			if (!car->used || !car->rt.has_data)
 				continue;
-			if (car->race.formation_mid_passed)
+			if (!car->race.on_track)
 				continue;
-			memcpy(&pos, &car->rt.scalar_44, sizeof(pos));
-			if (pos > 0.6f && pos < 0.7f)
-				car->race.formation_mid_passed = 1;
-		}
-
-		/*
-		 * Leader pick — phase-split gate matching exe
-		 * FUN_1400428d0:
-		 *   bVar8==3 (formation phase, !formation_ended):
-		 *     car+0x153 == 1 (on track) AND (car+0x1b0 & 0x20) == 0
-		 *   bVar8 != 3 (post-formation, formation_ended/green_fired):
-		 *     above AND car+0x204 != 0 (fmp required)
-		 * The exe sorts conns and picks the first one passing the
-		 * gate (FUN_14002f710:273-276); off-track / disconnected
-		 * cars sort to the end and don't fire the trigger.
-		 *
-		 * We mirror that by walking cars in race-position order
-		 * (= what the exe's sort settles on for normal racing) and
-		 * stopping on the first that passes the gate, rather than
-		 * hard-pinning to position 1.  Without this, an in-pit or
-		 * off-track P1 in a multi-driver session blocks the
-		 * formation_end trigger forever — the windows server would
-		 * have already moved on to P2.
-		 *
-		 * Applying fmp as a blanket gate deadlocks solo races: the
-		 * driver spawns inside the formation-end range (typical
-		 * grid norm_pos = 0.83-0.95), the client holds brakes until
-		 * phase 3 opens, phase 3 opens via formation_end firing,
-		 * formation_end firing needs the gate to pass, and the gate
-		 * fails on fmp which only latches when the car drives
-		 * through 0.6-0.7 — which it can't because brakes are held.
-		 * Kunos's 81-min solo capture shows formation_end firing the
-		 * instant pre-race-waiting elapses (s2 stamps at ts[1]+1000
-		 * with the car still on the grid), confirming that fmp is
-		 * not checked during the formation-end trigger.
-		 */
-		{
-			int16_t best_pos = INT16_MAX;
-
-			for (i = 0; i < ACC_MAX_CARS; i++) {
-				const struct CarEntry *car = &s->cars[i];
-
-				if (!car->used || !car->rt.has_data)
-					continue;
-				if (!car->race.on_track)
-					continue;
-				if ((car->last_sys_data & 0x20) != 0)
-					continue;
-				if (s->session.formation_ended &&
-				    !car->race.formation_mid_passed)
-					continue;
-				if (car->race.position < 1)
-					continue;
-				if (car->race.position < best_pos) {
-					best_pos = car->race.position;
-					leader = i;
-				}
+			if ((car->last_sys_data & 0x20) != 0)
+				continue;
+			if (s->session.formation_ended &&
+			    !car->race.formation_lap_done)
+				continue;
+			if (car->race.position < 1)
+				continue;
+			if (car->race.position < best_pos) {
+				best_pos = car->race.position;
+				leader = i;
 			}
 		}
 		if (leader >= 0) {

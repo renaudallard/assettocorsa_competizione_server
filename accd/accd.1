@@ -167,16 +167,20 @@ Default 3 (matches exe ctor FUN_14000de10).
 Race-start variant.
 3 / 5 run the silent path (FUN_14012f300) with a 1000 ms phase-4
 window and no chat broadcast — the default public-server behaviour.
-1 / 4 run the verbose path (FUN_14012f4a0) with a uniform 3000-5500 ms
+0 / 1 / 4 run the verbose path (FUN_14012f4a0) with a uniform 3000-5500 ms
 phase-4 window and a
 .Dq Race start initialized
 system chat; 1 is force-downgraded to 3 by the exe on public servers.
 In both variants the leader is also gated on the exe's per-car
 eligibility check (FUN_1400428d0 / FUN_1400431e0): the candidate must
 have reported location Track via
-.Dv ACP_CAR_LOCATION_UPDATE
-and must have driven through the 0.6-0.7 formation-lap midpoint, so a
-car still parked in the paddock cannot trigger the green flag.
+.Dv ACP_CAR_LOCATION_UPDATE ,
+so a car still parked in the paddock cannot trigger the green flag.
+With type 0 and
+.Va shortFormationLap
+0 it must also have driven through 0.6-0.7 of the formation lap or
+reported a sector, and the first sector that a car reports before it got
+there is dropped.
 .It Va isPrepPhaseLocked
 Default 0.
 When 1, freezes the preparation phase so fresh handshakes are

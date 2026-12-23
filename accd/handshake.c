@@ -849,8 +849,7 @@ hs_echo_derive_cup(struct Conn *c, size_t remaining, uint8_t driver_category)
  * same way the exe does.
  *
  * cvar8 controls the 1-byte gated block (only emitted when the
- * caller says any car has an active lap; for a single-car context
- * the caller typically passes the car's own formation_lap_done).
+ * caller says any car has an active lap; the 0x56 reply passes 0).
  */
 int
 write_car_leaderboard_record(struct ByteBuf *bb,
@@ -1011,8 +1010,8 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 		 * 0x54 ACP_MANDATORY_PITSTOP_SERVED (which increments
 		 * race->mandatory_pit_served).
 		 *
-		 * Pre-v0.3.7 this byte was race->formation_mid_passed —
-		 * a formation-lap progress flag, not a missing-pit count.
+		 * Pre-v0.3.7 this byte was a formation-lap progress flag,
+		 * not a missing-pit count.
 		 * v0.3.7 hard-coded the byte to 0 to suppress the
 		 * "OBLIGATOIRE 255/0 INVALIDE" widget at race start (when
 		 * the AC2 client's +0x204 ctor default 0xff was rendering
@@ -3177,18 +3176,10 @@ post_slot_assignment:
 			fc->race.position = (int16_t)(c->car_id + 1);
 			fc->race.grid_position = -1;
 			fc->race.last_split_id = SPLIT_ID_NONE;
-			/*
-			 * Re-seed the first-split gate the memset just
-			 * cleared.  The exe's car constructor starts
-			 * car+0x204 non-zero, so a freshly created car
-			 * counts its first sector split; leaving it at 0
-			 * here threw away sector 1 of the joiner's first
-			 * lap even when session_reset had seeded the slot.
-			 */
-			fc->race.formation_lap_done =
-			    session_first_split_seed(s,
-			    s->session.session_index);
 		}
+		/* The exe sets this on every join, reconnects included. */
+		s->cars[c->car_id].race.formation_lap_done =
+		    session_formation_seed(s);
 		/* Populate the car slot with parsed data. */
 		car = &s->cars[c->car_id];
 		if (first != NULL)

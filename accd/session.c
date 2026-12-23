@@ -176,30 +176,20 @@ session_is_qualy(const struct Server *s)
 }
 
 /*
- * Seed value for the per-car first-split gate (exe car+0x204, the same
- * byte the green flag's formation-mid latch uses).  The exe bulk-sets it
- * for every car at each session transition (FUN_1400197b0 line 174,
- * FUN_14002aca0 line 742) and its car constructor starts the field
- * non-zero, so a sector split is normally counted.  It is held clear
- * only for a Race running formationLapType 0 with automatic formation
- * that has not yet passed the formation phase; with the shipped default
- * of 3, and in every Practice or Qualifying session, the byte is already
- * set.
- *
- * accd used to leave the flag clear in every session and let the first
- * 0x20 flip it, which discarded sector 1 of each car's first lap and
- * logged it as 0:0:0 (issue #24).  The exe's remaining "not manual
- * formation" term is omitted: formationLapType 0 is already the outer
- * gate, so the only window where it would differ is a private server
- * deliberately running type 0.
+ * The exe holds car+0x204 clear only for a full formation lap with
+ * formationLapType 0, and only until the race is green
+ * (FUN_1400197b0:152, FUN_14002aca0:720, FUN_140025690:767 and :843).
+ * Such a car has to drive through 0.6-0.7 of the lap before it can start
+ * the race. If it does not, its first sector split is dropped. On an
+ * isCPServer the exe does it with a short lap too, accd does not.
  */
 uint8_t
-session_first_split_seed(const struct Server *s, uint8_t session_index)
+session_formation_seed(const struct Server *s)
 {
-	if (session_index >= s->session_count)
+	if (s->formation_lap_type != 0 || s->short_formation_lap ||
+	    !session_is_race(s))
 		return 1;
-	return (s->sessions[session_index].session_type == 10 &&
-	    s->formation_lap_type == 0) ? 0 : 1;
+	return s->session.ts_valid && mono_ms() >= s->session.ts[3];
 }
 
 /*
@@ -231,7 +221,7 @@ void
 session_reset(struct Server *s, uint8_t session_index)
 {
 	int i;
-	uint8_t first_split_seed;
+	uint8_t formation_seed;
 
 	/*
 	 * Clear the per-session results lap log so the next session's
@@ -296,7 +286,7 @@ session_reset(struct Server *s, uint8_t session_index)
 	 */
 	weather_grip_forecast_session(s, &s->sessions[session_index]);
 
-	first_split_seed = session_first_split_seed(s, session_index);
+	formation_seed = session_formation_seed(s);
 	for (i = 0; i < ACC_MAX_CARS; i++) {
 		struct CarRaceState *r = &s->cars[i].race;
 		/*
@@ -320,7 +310,7 @@ session_reset(struct Server *s, uint8_t session_index)
 		r->position = (int16_t)(i + 1);
 		r->grid_position = -1;
 		r->on_track = saved_on_track;
-		r->formation_lap_done = first_split_seed;
+		r->formation_lap_done = formation_seed;
 		car_runtime_reset_gate(&s->cars[i].rt);
 		s->cars[i].rt.last_moved_ms = 0;
 	}
@@ -544,6 +534,7 @@ session_start(struct Server *s)
 	    : def->session_type == 4
 	      ? (uint64_t)s->post_qualy_s * 1000ull
 	      : 0ull;	/* practice: exe gives 0 ms aftercare */
+	int i;
 
 	/*
 	 * 7 schedule boundaries matching the exe's sub-objects
@@ -588,44 +579,18 @@ session_start(struct Server *s)
 		    (double)s->formation_trigger_start,
 		    (double)effective_formation_start(s));
 		/*
-		 * Formation-lap mid latch (exe car+0x204) bulk-set to
-		 * match FUN_1400197b0 at session-transition time: its
-		 * else branch fires for every `formation_lap_type != 0`
-		 * (i.e. default, short, manual, verbose) and sets fmp=1
-		 * for all cars before the race begins.  FUN_1400431e0's
-		 * 0.6-0.7 latch only matters for cars that weren't
-		 * present at the transition — mid-race joiners get the
-		 * ctor default fmp=0 and must drive through the band
-		 * before FUN_1400428d0's gate admits them.
-		 *
-		 * Previously we only bulk-set for formation_lap_type==1
-		 * (manual), which deadlocked solo type-3 races: the
-		 * driver reaches the green-trigger position before
-		 * crossing 0.6-0.7 on their way round, gate blocks
-		 * green indefinitely.
+		 * Seed on_track for cars already on the grid. The
+		 * green-flag leader gate (tick.c) requires on_track, but
+		 * the client only sends a 0x32 CAR_LOCATION_UPDATE on a
+		 * location CHANGE: a car spawned already on the race grid
+		 * never emits a Track transition, so on_track would stay 0,
+		 * no leader is ever picked, and the green flag never fires
+		 * (issue #16). A car that later reports Pitlane via 0x32
+		 * still flips on_track=0 and is correctly skipped.
 		 */
-		{
-			uint8_t preset = (s->formation_lap_type != 0) ? 1 : 0;
-			int i;
-
-			for (i = 0; i < ACC_MAX_CARS; i++) {
-				s->cars[i].race.formation_mid_passed = preset;
-				/*
-				 * Seed on_track for cars already on the grid.
-				 * The green-flag leader gate (tick.c) requires
-				 * on_track, but the client only sends a 0x32
-				 * CAR_LOCATION_UPDATE on a location CHANGE — a
-				 * car spawned already on the race grid never
-				 * emits a Track transition, so on_track would
-				 * stay 0, no leader is ever picked, and the
-				 * green flag never fires (issue #16).  A car
-				 * that later reports Pitlane via 0x32 still
-				 * flips on_track=0 and is correctly skipped.
-				 */
-				if (s->cars[i].used)
-					s->cars[i].race.on_track = 1;
-			}
-		}
+		for (i = 0; i < ACC_MAX_CARS; i++)
+			if (s->cars[i].used)
+				s->cars[i].race.on_track = 1;
 	} else {
 		s->session.ts[3] = s->session.ts[2];
 		s->session.ts[4] = s->session.ts[3] + dur_ms;

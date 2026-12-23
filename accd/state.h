@@ -354,7 +354,10 @@ struct CarRaceState {
 	uint8_t		out_of_track_latched;
 	uint8_t		cuts_this_lap;		/* per-lap counted cuts;
 						 * log only, no wire effect */
-	uint8_t		formation_lap_done;	/* exe car+0x200 flag */
+	uint8_t		formation_lap_done;	/* exe car+0x204: the car may
+						 * start the race and its next
+						 * sector split counts, see
+						 * session_formation_seed */
 	uint8_t		disqualified;		/* PEN_DQ terminal flag */
 	uint8_t		race_end_short_circuit;	/* set when stint_check_
 						 * violations applied a stint /
@@ -384,12 +387,6 @@ struct CarRaceState {
 						 * car+0x153, emitted in the
 						 * spawnDef so a late joiner
 						 * sees where each car is */
-	uint8_t		formation_mid_passed;	/* exe car+0x204 latch:
-						 * one-shot set when rt position
-						 * passes through [0.6, 0.7]
-						 * during the formation lap.
-						 * See FUN_1400431e0.  Bulk-true
-						 * for manual formation. */
 	uint8_t		quali_eligible_to_finish;
 						/* Set per-car at the moment a
 						 * Quali session timer expires

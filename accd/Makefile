@@ -253,7 +253,7 @@ tests/test_race_finish: tests/test_race_finish.c ${TESTOBJS}
 tests/test_race_progress: tests/test_race_progress.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
-tests/test_race_start: tests/test_race_start.c ${TESTOBJS}
+tests/test_race_start: tests/test_race_start.c tests/join.h ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_quali_overtime: tests/test_quali_overtime.c ${TESTOBJS}

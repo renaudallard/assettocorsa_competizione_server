@@ -127,8 +127,7 @@ int	write_leaderboard_section(struct ByteBuf *bb, struct Server *s);
  * Single-car variant of the leaderboard record (the inner block
  * that FUN_140034210 emits per entry, byte-exact).  Used by the
  * 0x56 ACP_LOAD_SETUP reply to append the target car's own record
- * as a tail.  cvar8 controls the 1-byte gated block — pass the
- * car's own formation_lap_done in single-car contexts.
+ * as a tail. cvar8 controls the 1-byte gated block, 0 for that reply.
  */
 /*
  * race_src lets the caller substitute a non-live CarRaceState (e.g. an
