@@ -287,25 +287,25 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 	race = &s->cars[c->car_id].race;
 
 	/*
-	 * Drop a split from a car that has not finished the formation lap.
-	 * Per FUN_1400142f0 case 0x20, a car whose car+0x204 byte is clear
-	 * has this split discarded: the exe logs "did not finish the
-	 * formation lap", sets the byte and returns without recording or
-	 * relaying.  Subsequent splits count.
-	 *
-	 * car+0x204 is the same byte the green flag's formation-mid latch
-	 * uses (FUN_1400431e0), and the exe bulk-sets it for every car at
-	 * each session transition, so it is normally ALREADY set by the
-	 * time any split arrives.  session_reset seeds it the same way;
-	 * see the comment there for when it is left clear.  Leaving it
-	 * clear unconditionally is what made sector 1 of every car's first
-	 * lap read 0:0:0 (issue #24).
+	 * Type 0 starts with the first-split flag clear. A car can pass
+	 * the middle of the circuit without a split report. In that case
+	 * keep its first sector 1 report if the crossing and receipt are
+	 * both at or after green. The server announces green in advance.
 	 */
 	if (!race->formation_lap_done) {
+		uint64_t green = s->session.ts[3];
+		int keep = sector_index == 0 && race->formation_mid_passed &&
+		    s->formation_lap_type == 0 && session_is_race(s) &&
+		    s->session.ts_valid && s->session.green_fired &&
+		    green <= mono_ms() &&
+		    (int64_t)clock_ms + c->clock_base_ms >= (int64_t)green;
+
 		race->formation_lap_done = 1;
-		log_info("sector split: car=%d did not finish the formation "
-		    "lap, first split dropped", c->car_id);
-		return 0;
+		if (!keep) {
+			log_info("sector split: car=%d did not finish the formation "
+			    "lap, first split dropped", c->car_id);
+			return 0;
+		}
 	}
 
 	/*

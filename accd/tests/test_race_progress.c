@@ -74,6 +74,53 @@ split(struct Server *s, int car, uint8_t sector, int32_t clock)
 }
 
 static void
+check_first_race_split(void)
+{
+	struct Server *s = setup();
+	struct CarRaceState *r = &s->cars[0].race;
+
+	s->formation_lap_type = 0;
+	session_reset(s, 0);
+	session_start(s);
+	expect(!r->formation_lap_done && !r->formation_mid_passed,
+	    "type 0 did not start with both flags clear");
+
+	/* The car passed the middle of the circuit. It sent no formation
+	 * splits. Its first report ends sector 1 after green. */
+	r->formation_mid_passed = 1;
+	s->session.green_fired = 1;
+	s->session.ts[3] = mono_ms();
+	split(s, 0, 0, 25000);
+	expect(r->sector_ms[0] == 30000 && r->last_split_id == 1 &&
+	    r->lap_split_n == 1 && r->lap_count == 0,
+	    "the first racing split was lost or counted as a lap");
+
+	/* A car that did not pass the middle still skips its first split. */
+	split(s, 1, 0, 25000);
+	expect(s->cars[1].race.sector_ms[0] == 0 &&
+	    s->cars[1].race.formation_lap_done,
+	    "a car without formation progress kept its first split");
+
+	/* The announcement can precede green by several seconds. */
+	r->formation_lap_done = 0;
+	r->sector_ms[0] = 0;
+	s->session.ts[3] = mono_ms() + 5000;
+	split(s, 0, 0, 100);
+	expect(r->sector_ms[0] == 0, "the countdown admitted a split");
+
+	r->formation_lap_done = 0;
+	s->session.ts[3] = mono_ms();
+	split(s, 0, 0, -100);
+	expect(r->sector_ms[0] == 0, "a late formation split counted");
+	r->formation_lap_done = 0;
+	split(s, 0, 2, 100);
+	expect(r->sector_ms[2] == 0, "a formation finish counted");
+
+	server_free(s);
+	free(s);
+}
+
+static void
 check_live_order(void)
 {
 	struct Server *s = setup();
@@ -212,6 +259,7 @@ check_finish(void)
 int
 main(void)
 {
+	check_first_race_split();
 	check_live_order();
 	check_boundaries();
 	check_missing_clock();
