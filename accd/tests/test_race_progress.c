@@ -12,6 +12,8 @@
 #include "session.h"
 #include "state.h"
 
+#include "board.h"
+
 volatile sig_atomic_t g_stop;
 static int failed;
 
@@ -45,7 +47,7 @@ setup(void)
 		car->car_id = (uint16_t)(ACC_CAR_ID_BASE + i);
 		car->race.lap_count = 3;
 		car->race.grid_position = (int16_t)i;
-		car->race.race_time_ms = 300000 + i * 1000;
+		car->race.last_split_ms = 300000 + i * 1000;
 		car->race.best_lap_ms = 100000 + i * 1000;
 		car->race.formation_lap_done = 1;
 		car->race.last_split_id = 1;
@@ -105,6 +107,21 @@ check_live_order(void)
 	split(s, 0, 1, 359000);
 	expect(s->cars[0].race.position == 1,
 	    "same-sector order did not use the split crossing time");
+	/* The split at the line comes just before the lap it ends. */
+	split(s, 1, 2, 399990);
+	expect(s->cars[1].race.position == 1 &&
+	    s->cars[1].race.last_split_id == 3,
+	    "car at the line behind a car in the last sector");
+	/* A car that starts its lap again keeps the sectors it had. */
+	split(s, 1, 0, 399995);
+	expect(s->cars[1].race.position == 1 &&
+	    s->cars[1].race.last_split_id == 3 &&
+	    s->cars[1].race.last_split_ms == 399995,
+	    "repeated sector not updated in place");
+	split(s, 0, 7, 399996);
+	expect(s->cars[0].race.last_split_id == 2 &&
+	    s->cars[0].race.last_split_ms == 359000,
+	    "sector that does not exist recorded");
 	{
 		struct Conn c;
 		struct ByteBuf lap;
@@ -138,7 +155,7 @@ check_boundaries(void)
 	int i;
 	for (i = 0; i < 2; i++) {
 		s->cars[i].race.lap_count = 0;
-		s->cars[i].race.race_time_ms = 0;
+		s->cars[i].race.last_split_ms = 0;
 		s->cars[i].race.last_split_id = SPLIT_ID_NONE;
 	}
 	session_recompute_standings(s);
@@ -164,24 +181,23 @@ check_boundaries(void)
 	free(s);
 }
 
+/* The first cars can get to a sector or the line before the green flag. */
 static void
-check_missing_clock(void)
+check_before_green(void)
 {
 	struct Server *s = setup();
-	int i;
-	s->cars[2] = s->cars[0];
-	s->cars[2].car_id = ACC_CAR_ID_BASE + 2;
-	for (i = 0; i < 3; i++) {
-		s->cars[i].race.last_split_id = 2;
-		s->cars[i].race.race_time_ms = 300000 + i * 1000;
-	}
-	s->cars[0].race.last_split_ms = 360000;
-	s->cars[1].race.last_split_ms = 0;
-	s->cars[2].race.last_split_ms = 359000;
-	session_recompute_standings(s);
-	expect(s->cars[2].race.position == 1 &&
-	    s->cars[0].race.position == 2 && s->cars[1].race.position == 3,
-	    "missing clock made same-sector ordering depend on the previous lap");
+	struct board board;
+
+	split(s, 0, 1, 500);
+	split(s, 1, 1, -1000);
+	expect(s->cars[1].race.position == 1,
+	    "car that was there before the green flag not in front");
+	split(s, 0, 1, -2000);
+	expect(s->cars[0].race.position == 1,
+	    "two cars before the green flag in the wrong order");
+	board_get(s, 0, &board);
+	expect(board.n == 2 && (int32_t)board.cars[0].time == -2000,
+	    "time before the green flag not negative");
 	server_free(s);
 	free(s);
 }
@@ -190,22 +206,65 @@ static void
 check_finish(void)
 {
 	struct Server *s = setup();
+	struct CarRaceState *a = &s->cars[0].race, *b = &s->cars[1].race;
+
+	/*
+	 * The lapped car a took the flag. The car b has done as many laps but
+	 * is still on its last one, so it stays in front.
+	 */
 	s->session.phase = PHASE_OVERTIME;
-	s->cars[0].race.finished = 1;
-	s->cars[1].race.last_split_id = 2;
-	s->cars[1].race.last_split_ms = 360000;
+	a->finished = 1;
+	a->last_split_id = 0;
+	b->last_split_id = 2;
+	b->last_split_ms = 360000;
 	session_recompute_standings(s);
-	expect(s->cars[0].race.position == 1, "unfinished car passed a finisher on equal laps");
-	s->cars[1].race.finished = 1;
-	s->cars[1].race.race_time_ms = 299000;
+	expect(b->position == 1, "lapped car passed a car on the lead lap at the flag");
+
+	/* Two cars on the same lap finish in the order they cross the line. */
+	b->finished = 1;
+	b->last_split_id = 0;
+	b->last_split_ms = 299000;
 	session_recompute_standings(s);
-	expect(s->cars[1].race.position == 1, "finishers no longer use finish-line time");
-	s->session.results_written = 1;
+	expect(b->position == 1, "finishers not ordered by their crossing");
+	split(s, 0, 0, 400000);
+	expect(b->position == 1 && a->last_split_id == 0 &&
+	    a->last_split_ms == 300000,
+	    "split on the cool-down lap changed the order");
+
+	/* A car that did not reach the line keeps the sectors it did. */
+	a->finished = b->finished = 0;
+	a->last_split_id = 1;
+	a->last_split_ms = 390000;
+	b->last_split_id = 2;
+	b->last_split_ms = 395000;
 	s->session.phase = PHASE_ADVANCE;
-	s->cars[0].race.finished = s->cars[1].race.finished = 0;
-	s->cars[1].race.race_time_ms = 301000;
+	s->session.results_written = 1;
 	session_recompute_standings(s);
-	expect(s->cars[0].race.position == 1, "aftercare reordered cars by cooldown sectors");
+	expect(b->position == 1, "final order ignores the sectors of the last lap");
+	server_free(s);
+	free(s);
+}
+
+/* The time and id of the last split in the results of a finished race. */
+static void
+check_results_record(void)
+{
+	struct Server *s = setup();
+	struct board board;
+
+	s->cars[0].race.last_split_id = 2;
+	s->cars[0].race.last_split_ms = 360000;
+	s->cars[1].race.last_split_id = SPLIT_ID_NONE;
+	s->cars[1].race.last_split_ms = 0;
+	s->cars[1].race.lap_count = 0;
+	session_recompute_standings(s);
+	board_get(s, 1, &board);
+	expect(board.n == 2 && board.cars[0].time == 360000 &&
+	    board.cars[0].split == 2,
+	    "last split missing from the results");
+	expect(board.n == 2 && board.cars[1].time == INT32_MAX &&
+	    board.cars[1].split == 0xff,
+	    "wrong values for a car without a split");
 	server_free(s);
 	free(s);
 }
@@ -215,8 +274,9 @@ main(void)
 {
 	check_live_order();
 	check_boundaries();
-	check_missing_clock();
+	check_before_green();
 	check_finish();
+	check_results_record();
 	if (failed)
 		return 1;
 	puts("PASS: live race order follows sector progress and preserves classification boundaries");

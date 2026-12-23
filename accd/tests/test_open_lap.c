@@ -55,7 +55,7 @@ check_pit_start(uint8_t type, const char *stype)
 	expect(r->last_lap_ms == 259907 &&
 	    r->completed_lap_flags == (OUTLAP | INLAP),
 	    "first lap from the pits not shown as the last lap", stype);
-	expect(r->race_time_ms == 142945, "wrong crossing time", stype);
+	expect(r->last_split_ms == 142945, "wrong crossing time", stype);
 	expect(r->best_lap_ms == 0, "out-lap became the best lap", stype);
 	expect(s->results_lap_count == 1, "first lap missing from results", stype);
 
@@ -99,7 +99,7 @@ check_no_open_lap(void)
 	expect(cross(s, c[1], 120000, 1000, 0, fd[0]),
 	    "crossing not relayed", "race");
 	expect(r->lap_count == 0 && r->last_lap_ms == 0 &&
-	    r->race_time_ms == 0 && s->results_lap_count == 0,
+	    r->last_split_ms == 0 && s->results_lap_count == 0,
 	    "crossing without sector 1 counted as a lap", "race");
 
 	split(s, c[1], 1, 80000);

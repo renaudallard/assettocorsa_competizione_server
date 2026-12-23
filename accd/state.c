@@ -261,7 +261,6 @@ car_slot_clear(struct CarEntry *car, int i)
 		free(car->race_archive[ai]);
 	memset(car, 0, sizeof(*car));
 	car->car_id = (uint16_t)(ACC_CAR_ID_BASE + i);
-	car->last_elo = 0xff;		/* unrated sentinel */
 	car->race.last_split_id = SPLIT_ID_NONE;
 	car->team_entry_id = -1;	/* standalone until entrylist_load
 					 * expands a multi-driver entry. */
@@ -670,7 +669,6 @@ server_alloc_car(struct Server *s)
 		    (unsigned)car->car_id, (unsigned)old);
 	}
 	car->used = 1;
-	car->last_elo = 0xff;
 	return pick;
 }
 

@@ -282,16 +282,16 @@ struct CarRaceState {
 	 */
 	int32_t		last_lap_splits_ms[3];
 	int32_t		best_sectors_ms[3];
-	int32_t		race_time_ms;
 	/*
 	 * Last split this car posted: when it happened, in the session
-	 * frame, and which split it was.  The live 0x36 record carries
+	 * frame, and which split it was. The leaderboard record carries
 	 * both (car+0x1f0 and the byte at car+0x1f8), so the client can
-	 * show split progress between lap completions.  split_id counts
-	 * within the current lap: 1 after the first sector, 2 after the
-	 * second, back to 0 on the S/F crossing.  SPLIT_ID_NONE means the
-	 * car has not posted one yet this session and the record emits the
-	 * INT32_MAX / 0xff pair the stock server starts from.
+	 * show split progress between lap completions, and the race order
+	 * follows them. split_id counts within the current lap: 1 after
+	 * the first sector, 2 after the second, 3 after the third, back to
+	 * 0 on the S/F crossing. SPLIT_ID_NONE means the car has not posted
+	 * one yet this session and the record emits the INT32_MAX / 0xff
+	 * pair the stock server starts from.
 	 */
 	int32_t		last_split_ms;
 	uint8_t		last_split_id;
@@ -794,11 +794,6 @@ struct CarEntry {
 	 * replayed to newly-joined clients via a proactive 0x2e
 	 * state sync, matching FUN_14002dcb0 in accServer.exe. */
 	uint64_t	last_sys_data;
-
-	/* Last ACP_ELO_UPDATE payload (u32 at car+0x1f8 in the
-	 * exe).  FUN_140034210 emits it as u8-clamped in the
-	 * leaderboard record tail; default 0 = no rating seen. */
-	uint32_t	last_elo;
 
 	/*
 	 * Snapshot of race state at the end of each completed

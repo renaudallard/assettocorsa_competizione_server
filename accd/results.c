@@ -488,24 +488,19 @@ results_write(struct Server *s)
 		    car->race.best_sectors_ms[0],
 		    car->race.best_sectors_ms[1],
 		    car->race.best_sectors_ms[2]);
-		fprintf(f, "          \"totalTime\": %d,\n",
-		    car->race.race_time_ms);
+		/*
+		 * The last split of the car: its time, and how many splits
+		 * its lap had, 0 for the line. The unset pair is what the exe
+		 * writes for a car without a split, both as unsigned.
+		 */
+		fprintf(f, "          \"totalTime\": %u,\n",
+		    car->race.last_split_id == SPLIT_ID_NONE
+		    ? (unsigned)INT32_MAX : (unsigned)car->race.last_split_ms);
 		fprintf(f, "          \"lapCount\": %d,\n",
 		    car->race.lap_count);
-		/*
-		 * lastSplitId: how many sector splits the car completed in
-		 * its current (partial) lap when the session ended.
-		 * sector_ms[] holds in-progress split times; each entry is
-		 * set on a split event and reset to 0 on lap completion.
-		 */
-		{
-			int lsi = 0;
-			if (car->race.sector_ms[1] != 0)
-				lsi = 2;
-			else if (car->race.sector_ms[0] != 0)
-				lsi = 1;
-			fprintf(f, "          \"lastSplitId\": %d\n", lsi);
-		}
+		fprintf(f, "          \"lastSplitId\": %u\n",
+		    car->race.last_split_id == SPLIT_ID_NONE
+		    ? UINT32_MAX : car->race.last_split_id);
 		fprintf(f, "        },\n");
 		/*
 		 * missingMandatoryPitstop: exe stores a bool (0 or 1) at

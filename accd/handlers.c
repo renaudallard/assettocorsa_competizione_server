@@ -214,6 +214,7 @@ out:
 /*
  * A client clock time through the connection's monotonic base, then
  * relative to the green flag, clamped to the i32 the standings carry.
+ * It is negative for a car that gets to the line before the flag.
  */
 static int32_t
 green_relative_ms(const struct Server *s, const struct Conn *c, int32_t t)
@@ -221,8 +222,8 @@ green_relative_ms(const struct Server *s, const struct Conn *c, int32_t t)
 	int64_t adj = (int64_t)t + c->clock_base_ms -
 	    (int64_t)session_green_ms(s);
 
-	if (adj <= 0)
-		return 0;
+	if (adj < INT32_MIN)
+		return INT32_MIN;
 	return adj > INT32_MAX ? INT32_MAX : (int32_t)adj;
 }
 
@@ -261,7 +262,7 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
     const unsigned char *body, size_t len)
 {
 	struct Reader r;
-	uint8_t msg_id, sector_index;
+	uint8_t msg_id, sector_index, nsplits;
 	int32_t sector_time_ms, clock_ms;
 	uint16_t car_field;
 	struct CarRaceState *race;
@@ -278,20 +279,21 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 	}
 	if (c->car_id < 0 || c->car_id >= ACC_MAX_CARS)
 		return 0;
+	race = &s->cars[c->car_id].race;
 	/*
 	 * Ignore a split the CLIENT flags as IsSessionOver (lap-states bit
 	 * 0x0400), mirroring the exe's wire-bit guard (FUN_1400142f0 case
 	 * 0x20: `(word >> 8 & 4)` -> "Received split with isSessionOver
 	 * flag; will ignore it").  The exe trusts the client's per-message
-	 * bit, not the server phase.
+	 * bit, not the server phase. The race of a car ends at the flag, so
+	 * a client that does not flag its cool-down lap gains nothing.
 	 */
-	if ((car_field & 0x0400) != 0) {
+	if ((car_field & 0x0400) != 0 ||
+	    (race->finished && session_is_race(s))) {
 		log_info("sector split ignored: isSessionOver (car=%d)",
 		    c->car_id);
 		return 0;
 	}
-	race = &s->cars[c->car_id].race;
-
 	/*
 	 * Drop a split from a car that has not finished the formation lap.
 	 * Per FUN_1400142f0 case 0x20, a car whose car+0x204 byte is clear
@@ -308,39 +310,28 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 	}
 
 	/*
-	 * Per kunos's FUN_1400142f0 dispatch table, 0x20 is the per-
-	 * sector split for sectors 0 and 1 only -- the S/F crossing
-	 * is signalled exclusively by 0x21 (h_sector_split_single).
-	 * Lap-complete bookkeeping (lap_count++, last_lap, best_lap,
-	 * lap_history, ratings_on_lap, lobby_notify_lap, penalty serve
-	 * countdown, recompute_standings) lives in that handler.  This
-	 * handler just records the per-sector time and the raw clock so
-	 * lap-complete can read them when it fires at S/F.  The old
-	 * 'sector_index==2 && all sectors set' workaround that used
-	 * to live here counted laps only for the test bot (which
-	 * incorrectly emitted 0x20 with sector=2); real ACC clients
-	 * send 0x20 only for sectors 0/1 and P/Q laps never got
-	 * counted server-side.
-	 */
-	/*
 	 * Only sector 1 opens a lap, as in FUN_140126450. A later split
 	 * without it belongs to no lap, for instance one still in flight
-	 * when the session changed. It is relayed but not recorded.
+	 * when the session changed. It is relayed but not recorded, and so
+	 * is a split that skips a sector. A sector the lap already has is
+	 * updated in place: a car that went back to the pits starts its lap
+	 * again.
 	 */
-	if (sector_index < 3 && (sector_index == 0 || lap_open(race))) {
+	nsplits = lap_open(race) ? race->last_split_id : 0;
+	if (sector_index < 3 && sector_index <= nsplits) {
 		race->sector_ms[sector_index] = sector_time_ms;
 		/*
-		 * Split progress for the live 0x36 record. The exe runs the
-		 * split clock through the same projection as the lap crossing
-		 * (FUN_1400142f0 case 0x20 calls FUN_140042000 on it), so do
-		 * the same here: client clock through the connection's
-		 * monotonic base, then relative to the green flag. The id
-		 * counts splits inside the lap, so the sector the client just
-		 * finished plus one; the S/F crossing sets it back to 0 in
+		 * The exe runs the split clock through the same projection as
+		 * the lap crossing (FUN_1400142f0 case 0x20 calls
+		 * FUN_140042000 on it), so do the same here: client clock
+		 * through the connection's monotonic base, then relative to
+		 * the green flag. The id counts the splits of the lap, the
+		 * crossing of the line sets it back to 0 in
 		 * h_sector_split_single.
 		 */
 		race->last_split_ms = green_relative_ms(s, c, clock_ms);
-		race->last_split_id = (uint8_t)(sector_index + 1);
+		if (sector_index == nsplits)
+			race->last_split_id = nsplits + 1;
 	}
 	/* Append to the arrival-ordered per-lap split buffer (exe car+0x1d0
 	 * vector) for the 0x3a relay below. */
@@ -703,14 +694,11 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			race->sector_ms[1] = 0;
 			race->sector_ms[2] = 0;
 			/*
-			 * Record the S/F crossing as the time elapsed since
-			 * the green flag; used as the tiebreaker in cmp_cars
-			 * and as the finishing time in the 0x3e results and
-			 * results.json.
+			 * The crossing is the split that restarts the count.
 			 *
-			 * The exe keeps the crossing in its own absolute
-			 * clock (LeaderboardLine+0x58) and only subtracts a
-			 * session reference when the results are built
+			 * The exe keeps it in its own absolute clock
+			 * (LeaderboardLine+0x58) and only subtracts a session
+			 * reference when the results are built
 			 * (FUN_140128a80).  Do the same here: project the raw
 			 * client timestamp with the connection's monotonic
 			 * clock base, then subtract this session's green
@@ -720,16 +708,8 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			 * the value kept growing across phase and session
 			 * boundaries and ended up longer than the race.
 			 */
-			{
-				race->race_time_ms =
-				    green_relative_ms(s, c, lap_time);
-				/*
-				 * The crossing is also a split, and it is the
-				 * one that restarts the count.
-				 */
-				race->last_split_ms = race->race_time_ms;
-				race->last_split_id = 0;
-			}
+			race->last_split_ms = green_relative_ms(s, c, lap_time);
+			race->last_split_id = 0;
 		}
 
 		/* Local rating EWMA: clean lap +5 SA, cut -25, out-lap
@@ -2224,12 +2204,10 @@ h_elo_update(struct Server *s, struct Conn *c,
 		log_warn("h_elo_update: short body");
 		return 0;
 	}
-	if (c->car_id >= 0 && c->car_id < ACC_MAX_CARS) {
+	if (c->car_id >= 0 && c->car_id < ACC_MAX_CARS)
 		log_info("Car %d elo update => %u",
 		    c->car_id, (unsigned)new_elo);
-		s->cars[c->car_id].last_elo = new_elo;
-		leaderboard_request_emit(s);
-	}
+	(void)s;
 	(void)reserved;
 	return 0;
 }

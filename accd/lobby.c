@@ -1815,7 +1815,7 @@ lobby_notify_lap(struct LobbyClient *l, uint16_t car_id,
 	    wr_u16(&bb, car_id) < 0 ||
 	    wr_u16(&bb, race_number) < 0 ||
 	    wr_u32(&bb, (uint32_t)lap_ms) < 0 ||
-	    wr_u32(&bb, (uint32_t)race_time_ms) < 0) {
+	    wr_u32(&bb, race_time_ms > 0 ? (uint32_t)race_time_ms : 0) < 0) {
 		bb_free(&bb);
 		return;
 	}

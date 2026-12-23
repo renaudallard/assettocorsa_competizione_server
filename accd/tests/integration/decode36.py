@@ -27,10 +27,8 @@ and a car record:
 
 str_a is a u8 codepoint count followed by that many u32 codepoints.
 
-The last two fields before the lap lists are context dependent: a live
-0x36 carries the session-relative time of the car's last split and which
-split it was, a post-race 0x3e carries the elapsed race time and the
-rating.  `split_ms` / `split_id` are named for the live case.
+`split_ms` is the session-relative time of the car's last split and
+`split_id` which split of the lap it was, 0 for the start/finish line.
 """
 
 import struct

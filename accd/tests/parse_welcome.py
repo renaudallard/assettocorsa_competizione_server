@@ -685,10 +685,10 @@ def main():
         label(o, 2, "    entry.tail.lap_count", v)
         o = base()
         v = r.u32()
-        label(o, 4, "    entry.tail.race_time_ms", v)
+        label(o, 4, "    entry.tail.last_split_ms", v)
         o = base()
         v = r.u8()
-        label(o, 1, "    entry.tail.elo", v)
+        label(o, 1, "    entry.tail.last_split_id", v)
         # wide_flag, l1_n, l1 sectors, l2_n, l2 history
         o = base()
         wf = r.u8()

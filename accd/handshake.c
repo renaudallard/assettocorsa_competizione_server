@@ -1026,8 +1026,8 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 	 *   +0x1b0  u32   last-lap-ms (client semantic — drives HUD
 	 *                 last-lap + predicted-lap delta)
 	 *   +0x1f4  u16   lap count
-	 *   +0x1f0  u32   race-time-ms
-	 *   +0x1f8  u8    ELO, clamped
+	 *   +0x1f0  u32   time of the last split
+	 *   +0x1f8  u8    splits of the open lap, clamped
 	 */
 	if (wr_u16(bb, ec->current_driver_index) < 0) return -1;
 	if (wr_u32(bb, race->best_lap_ms > 0
@@ -1041,45 +1041,16 @@ write_car_leaderboard_record(struct ByteBuf *bb,
 	 */
 	if (wr_u16(bb, (uint16_t)race->lap_count) < 0) return -1;
 	/*
-	 * These last two fields carry different things depending on which
-	 * record this is.  In the post-race results (0x3e) the u32 is the
-	 * car's elapsed race time, built in the exe by subtracting the
-	 * session reference from the stored crossing (FUN_140128a80), and
-	 * the byte is the rating.  In a live 0x36 they are split progress:
-	 * the session-relative time of the car's last split and which split
-	 * it was, so the client can move the timing tower between lap
-	 * completions.  A paired capture shows the pair stepping
-	 * (t, 1), (t, 2), (t, 0) through every lap, the 0 landing on the
-	 * S/F crossing, and starting at INT32_MAX / 0xff.  We used to emit
-	 * that starting pair for the whole session.
+	 * When the car made its last split, in the session frame and in a
+	 * result with its time penalties added, and which split of the lap
+	 * that was, 0 for the line (FUN_140128a80). The client moves the
+	 * timing tower with it between laps. A car without a split has the
+	 * pair INT32_MAX and 0xff.
 	 */
-	{
-		uint32_t rt = LAP_TIME_INVALID;
-
-		if (apply_results_tp) {
-			if (race->race_time_ms > 0) {
-				rt = (uint32_t)race->race_time_ms + tp_ms;
-				if (rt == 0)
-					rt = LAP_TIME_INVALID;
-			}
-		} else if (race->last_split_id != SPLIT_ID_NONE) {
-			rt = (uint32_t)race->last_split_ms;
-		}
-		if (wr_u32(bb, rt) < 0)
-			return -1;
-	}
-	if (apply_results_tp) {
-		if (wr_u8(bb, ec->last_elo < 0xff
-		    ? (uint8_t)ec->last_elo : 0xff) < 0) return -1;
-	} else {
-		/*
-		 * The exe keeps this as a u32 and clamps anything that does
-		 * not fit a byte to 0xff (FUN_140034210), which is how the
-		 * -1 it starts from reaches the wire.
-		 */
-		if (wr_u8(bb, race->last_split_id < 0xff
-		    ? race->last_split_id : 0xff) < 0) return -1;
-	}
+	if (wr_u32(bb, race->last_split_id == SPLIT_ID_NONE ? LAP_TIME_INVALID :
+	    (uint32_t)race->last_split_ms + tp_ms) < 0 ||
+	    wr_u8(bb, race->last_split_id) < 0)
+		return -1;
 
 	{
 		int si;
@@ -1654,9 +1625,7 @@ write_spawn_def(struct ByteBuf *bb, struct Server *s, int car_slot)
 	 * CarEntry+0x1fc (ballast, signed) and +0x200 (restrictor float) -
 	 * the same BoP the 0x53 SRV_BOP_UPDATE carries.  This is NOT the
 	 * 0x51 elo: the exe keeps that at +0x1f8 and never puts it in the
-	 * welcome record (a prior accd version mislabeled the slot 'elo'
-	 * and emitted last_elo + 0, so a late joiner saw existing cars'
-	 * BoP wrong).  Dirt, damage and the tyre compound carry the latest
+	 * welcome record. Dirt, damage and the tyre compound carry the latest
 	 * 0x46 / 0x43 / 0x2f values so the newcomer renders the car with
 	 * the same weathering and tyres everyone else already sees. */
 	if (wr_u8(bb, ec->current_driver_index) < 0) return -1;

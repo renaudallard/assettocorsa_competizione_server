@@ -522,8 +522,8 @@ def parse_leaderboard_record(r, cvar8):
     r.u32()  # best_lap_ms
     r.u32()  # last_lap_ms
     r.u16()  # lap_count
-    r.u32()  # race_time_ms
-    r.u8()  # last_elo
+    r.u32()  # last_split_ms
+    r.u8()  # last_split_id
     # Sectors: u8 wide_flag + u8 l1_n + l1_n*(u32/u16) + u8 l2_n + l2_n*(u32/u16)
     wide = r.u8()
     l1 = r.u8()

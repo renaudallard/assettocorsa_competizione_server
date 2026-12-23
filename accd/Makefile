@@ -254,7 +254,7 @@ tests/test_public_server: tests/test_public_server.c ${TESTOBJS}
 tests/test_race_finish: tests/test_race_finish.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
-tests/test_race_progress: tests/test_race_progress.c ${TESTOBJS}
+tests/test_race_progress: tests/test_race_progress.c tests/board.h ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_race_start: tests/test_race_start.c tests/join.h ${TESTOBJS}

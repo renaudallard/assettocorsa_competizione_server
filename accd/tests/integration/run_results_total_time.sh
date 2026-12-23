@@ -2,7 +2,7 @@
 # results.json totalTime regression (github issue #20).
 #
 # The finishing time accd writes for a car is the elapsed time from the
-# green flag to that car's last S/F crossing, so it can never be longer
+# green flag to that car's last split, so it can never be longer
 # than the race.  It used to be built by adding a per-connection clock
 # offset expressed against session.phase_started_ms, which is re-stamped
 # at every phase and session boundary while the offset itself is only
@@ -91,28 +91,30 @@ results_path, log_path = sys.argv[1], sys.argv[2]
 
 TS = r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})"
 green_re = re.compile(TS + r" INFO green flag \(\w+\).*fire_in=(\d+)ms")
-lap_re = re.compile(TS + r" INFO lap completed: car=(\d+) ")
+split_re = re.compile(TS + r" INFO (?:lap completed|sector split): car=(\d+) ")
 
 def parse(ts):
     return datetime.strptime(ts, "%Y-%m-%d %H:%M:%S.%f")
 
 green = None
-last_cross = {}
+last_split = {}
 for line in open(log_path, errors="replace"):
     m = green_re.match(line)
     if m:
         green = parse(m.group(1)) + timedelta(milliseconds=int(m.group(2)))
-        last_cross = {}
+        last_split = {}
         continue
-    m = lap_re.match(line)
+    if green is not None and " INFO results: wrote " in line:
+        break
+    m = split_re.match(line)
     if m and green is not None:
-        last_cross[int(m.group(2))] = parse(m.group(1))
+        last_split[int(m.group(2))] = parse(m.group(1))
 
 if green is None:
     print("FAIL: no green flag line in accd.log")
     sys.exit(2)
-if not last_cross:
-    print("FAIL: no S/F crossing logged after the green flag")
+if not last_split:
+    print("FAIL: no split logged after the green flag")
     sys.exit(3)
 
 data = json.load(open(results_path))
@@ -130,11 +132,11 @@ for line in data["sessionResult"]["leaderBoardLines"]:
     idx = car_id - 1001
     total = line["timing"]["totalTime"]
     laps = line["timing"]["lapCount"]
-    if idx not in last_cross:
-        print(f"FAIL: car {car_id} has no crossing in the log")
+    if idx not in last_split:
+        print(f"FAIL: car {car_id} has no split in the log")
         rc = 5
         continue
-    expect = int((last_cross[idx] - green).total_seconds() * 1000)
+    expect = int((last_split[idx] - green).total_seconds() * 1000)
     delta = total - expect
     print(f"  car {car_id}: laps={laps} totalTime={total} "
           f"expected={expect} delta={delta:+d} ms")
@@ -146,7 +148,7 @@ for line in data["sessionResult"]["leaderBoardLines"]:
         rc = 7
 
 if rc == 0:
-    print("RESULT: PASS (totalTime matches the green-to-crossing elapsed time)")
+    print("RESULT: PASS (totalTime matches the time from green to the last split)")
 sys.exit(rc)
 PY
 RC=$?
