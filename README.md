@@ -537,6 +537,26 @@ the entry list are accepted.
 </details>
 
 <details>
+<summary><b>assistRules.json — optional limits on driver aids</b></summary>
+
+```json
+{
+    "stabilityControlLevelMax": 100,
+    "disableAutosteer": 0,
+    "disableAutoPitLimiter": 0,
+    "disableAutoGear": 0,
+    "disableIdealLine": 0
+}
+```
+
+`stabilityControlLevelMax` is the most stability control a driver can
+use, in percent.  A `disable...` key set to `1` takes that aid away from
+every driver.  As on the stock server, a public server ignores this
+file.
+
+</details>
+
+<details>
 <summary><b>bop.json — optional per track and car model BoP</b></summary>
 
 ```json

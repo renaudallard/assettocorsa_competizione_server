@@ -25,7 +25,7 @@ volatile sig_atomic_t g_stop;
 
 static const char *files[] = {
 	"configuration.json", "settings.json", "event.json",
-	"eventRules.json", "entrylist.json"
+	"eventRules.json", "assistRules.json", "entrylist.json"
 };
 static char dir[] = "tests/public.XXXXXX";
 static int failed;
@@ -115,16 +115,19 @@ check(int listed, const char *password, int cp, int public)
 	    s->allow_auto_dq != public ||
 	    s->dump_entry_list != !public ||
 	    s->mandatory_pit_count != (public ? 0 : 1) ||
+	    s->assist.disable_autosteer != !public ||
 	    s->formation_lap_type != (public ? 3 : 1) ||
 	    s->short_formation_lap != public) {
 		fprintf(stderr, "FAIL: listed %d password '%s' cp %d: "
 		    "public %d slots %d wait %u forced list %d auto dq %d "
-		    "dump %d pit stops %d formation %d short %d\n", listed,
+		    "dump %d pit stops %d autosteer off %d formation %d "
+		    "short %d\n", listed,
 		    password, cp, server_is_public(s), s->max_car_slots,
 		    (unsigned)s->pre_race_waiting_s, (int)s->force_entry_list,
 		    (int)s->allow_auto_dq, (int)s->dump_entry_list,
-		    (int)s->mandatory_pit_count, (int)s->formation_lap_type,
-		    (int)s->short_formation_lap);
+		    (int)s->mandatory_pit_count,
+		    (int)s->assist.disable_autosteer,
+		    (int)s->formation_lap_type, (int)s->short_formation_lap);
 		failed = 1;
 	}
 	check_registration(s);
@@ -147,6 +150,7 @@ main(void)
 	    "{ \"sessionType\": \"P\", \"sessionDurationMinutes\": 10 },"
 	    "{ \"sessionType\": \"R\", \"sessionDurationMinutes\": 20 } ] }");
 	put("eventRules.json", "{ \"mandatoryPitstopCount\": 1 }");
+	put("assistRules.json", "{ \"disableAutosteer\": 1 }");
 	put("entrylist.json", "{ \"forceEntryList\": 1, \"entries\": [ {"
 	    " \"drivers\": [ { \"playerID\": \"S76561199000000001\" } ],"
 	    " \"raceNumber\": 1 } ] }");

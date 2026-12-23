@@ -290,6 +290,18 @@ When present and
 is set in
 .Pa entrylist.json ,
 only listed drivers may connect.
+.It Pa assistRules.json
+Optional.
+Limits on driver aids.
+.Dq stabilityControlLevelMax
+is the most stability control a driver can use, in percent.
+.Dq disableAutosteer ,
+.Dq disableAutoPitLimiter ,
+.Dq disableAutoGear
+and
+.Dq disableIdealLine
+set to 1 take that aid away from every driver.
+As in the exe, a public server ignores this file.
 .It Pa bop.json
 Optional.
 Per track and car model ballast and restrictor.
@@ -464,6 +476,8 @@ Server identity and access control.
 Track, weather, and session schedule.
 .It Pa cfg/entrylist.json
 Optional entry list for pre-assigned slots.
+.It Pa cfg/assistRules.json
+Optional limits on driver aids.
 .It Pa cfg/bop.json
 Optional per track and car model ballast and restrictor.
 .It Pa cfg/weatherRules.json

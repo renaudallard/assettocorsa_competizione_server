@@ -1107,13 +1107,18 @@ config_load(struct Server *s, const char *cfg_dir)
 	 * (handshake.c:130) maps 0 to wire value 2 ("no restriction")
 	 * and 1 to wire value 1 ("disabled"), so unset operators get
 	 * the spec's permissive default.  Optional file: missing /
-	 * unparseable assistRules.json leaves everything at zero.
+	 * unparseable assistRules.json leaves everything at zero. Public
+	 * servers allow every assist (FUN_14002aca0:488).
 	 */
 	{
 		struct json_node *assist;
 
 		assist = load_json(cfg_dir, "assistRules.json");
-		if (assist != NULL) {
+		if (assist != NULL && server_is_public(s)) {
+			log_info("Ignoring special assist rules for public "
+			    "Multiplayer");
+			json_free(assist);
+		} else if (assist != NULL) {
 			{
 				/*
 				 * exe clamps the stabilityControlLevelMax / 100
