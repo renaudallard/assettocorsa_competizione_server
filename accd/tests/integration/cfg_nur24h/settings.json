@@ -9,7 +9,7 @@
     "carGroup": "FreeForAll",
     "maxCarSlots": 4,
     "isRaceLocked": 0,
-    "shortFormationLap": 0,
+    "shortFormationLap": 1,
     "dumpLeaderboards": 0,
     "isRaceCarSetByPassword": 0,
     "ignorePrematureDisconnects": 0,

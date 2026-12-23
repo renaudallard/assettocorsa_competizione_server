@@ -357,15 +357,16 @@ config_load(struct Server *s, const char *cfg_dir)
 		}
 		/*
 		 * Remaining settings.json keys read by the exe
-		 * (FUN_140106300).  Most are informational; the two
+		 * (FUN_140106300). Most are informational; those
 		 * that drive accd behaviour are isPrepPhaseLocked
-		 * (mirrors our /lockprep admin state) and latencyStrategy
-		 * (init value for the /latencymode toggle).
+		 * (mirrors our /lockprep admin state), shortFormationLap
+		 * and latencyStrategy (init value for the /latencymode
+		 * toggle).
 		 */
 		s->preparation_locked = (uint8_t)json_obj_get_int(settings,
 		    "isPrepPhaseLocked", s->preparation_locked);
-		s->short_formation_lap = (uint8_t)json_obj_get_int(settings,
-		    "shortFormationLap", s->short_formation_lap);
+		s->short_formation_lap = json_obj_get_int(settings,
+		    "shortFormationLap", s->short_formation_lap) > 0;
 		s->write_latency_dumps = (uint8_t)json_obj_get_int(settings,
 		    "writeLatencyFileDumps", s->write_latency_dumps);
 		s->do_driver_swap_broadcast = (uint8_t)json_obj_get_int(
@@ -1190,6 +1191,15 @@ config_load(struct Server *s, const char *cfg_dir)
 		log_warn("dumpEntryList set but is a public server, "
 		    "disabling dumpEntryList");
 		s->dump_entry_list = 0;
+	}
+	/*
+	 * FUN_140023700:525-529: a full formation lap is for private
+	 * servers only.
+	 */
+	if (!s->short_formation_lap && server_is_public(s)) {
+		log_warn("shortFormationLap is false but is a public server, "
+		    "forcing shortFormationLap=1");
+		s->short_formation_lap = 1;
 	}
 	/*
 	 * FUN_14002aca0 ~line 391: public-MP servers ignore special event

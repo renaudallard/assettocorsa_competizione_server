@@ -1196,6 +1196,10 @@ struct Server {
 	 * (FUN_140023700:538) — manual formation is private-server only.
 	 */
 	uint8_t		formation_lap_type;
+	uint8_t		short_formation_lap;	/* shortFormationLap: 1 = the
+						 * cars start near the green
+						 * zone, 0 = they drive a full
+						 * formation lap */
 
 	/*
 	 * Additional settings.json knobs read by FUN_140106300 in the
@@ -1203,9 +1207,6 @@ struct Server {
 	 * server, DLC-gating, and track-rotation keys are out of our
 	 * scope so we don't bother storing them.
 	 */
-	uint8_t		short_formation_lap;	/* shortFormationLap: exe
-						 * forces 1 on public
-						 * servers (+0x230) */
 	uint8_t		write_latency_dumps;	/* writeLatencyFileDumps:
 						 * latency diagnostics
 						 * file output toggle */

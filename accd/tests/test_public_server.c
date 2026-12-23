@@ -95,7 +95,8 @@ check(int listed, const char *password, int cp, int public)
 	put("configuration.json", buf);
 	snprintf(buf, sizeof(buf), "{ \"password\": \"%s\", "
 	    "\"isCPServer\": %d, \"maxCarSlots\": 28, \"allowAutoDQ\": 0, "
-	    "\"dumpEntryList\": 1, \"formationLapType\": 1 }", password, cp);
+	    "\"dumpEntryList\": 1, \"formationLapType\": 1, "
+	    "\"shortFormationLap\": 0 }", password, cp);
 	put("settings.json", buf);
 
 	if ((s = calloc(1, sizeof(*s))) == NULL) {
@@ -114,14 +115,16 @@ check(int listed, const char *password, int cp, int public)
 	    s->allow_auto_dq != public ||
 	    s->dump_entry_list != !public ||
 	    s->mandatory_pit_count != (public ? 0 : 1) ||
-	    s->formation_lap_type != (public ? 3 : 1)) {
+	    s->formation_lap_type != (public ? 3 : 1) ||
+	    s->short_formation_lap != public) {
 		fprintf(stderr, "FAIL: listed %d password '%s' cp %d: "
 		    "public %d slots %d wait %u forced list %d auto dq %d "
-		    "dump %d pit stops %d formation %d\n", listed, password,
-		    cp, server_is_public(s), s->max_car_slots,
+		    "dump %d pit stops %d formation %d short %d\n", listed,
+		    password, cp, server_is_public(s), s->max_car_slots,
 		    (unsigned)s->pre_race_waiting_s, (int)s->force_entry_list,
 		    (int)s->allow_auto_dq, (int)s->dump_entry_list,
-		    (int)s->mandatory_pit_count, (int)s->formation_lap_type);
+		    (int)s->mandatory_pit_count, (int)s->formation_lap_type,
+		    (int)s->short_formation_lap);
 		failed = 1;
 	}
 	check_registration(s);

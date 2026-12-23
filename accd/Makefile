@@ -195,6 +195,7 @@ probe: probe.c
 UNITTESTS =	tests/test_bop \
 		tests/test_car_reuse \
 		tests/test_chat_sender \
+		tests/test_client_rules \
 		tests/test_disconnect_notify \
 		tests/test_first_lap \
 		tests/test_grid \
@@ -204,6 +205,7 @@ UNITTESTS =	tests/test_bop \
 		tests/test_public_server \
 		tests/test_race_finish \
 		tests/test_race_progress \
+		tests/test_race_start \
 		tests/test_quali_overtime \
 		tests/test_results_dump \
 		tests/test_standings
@@ -219,6 +221,9 @@ tests/test_car_reuse: tests/test_car_reuse.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_chat_sender: tests/test_chat_sender.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
+tests/test_client_rules: tests/test_client_rules.c tests/join.h ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_disconnect_notify: tests/test_disconnect_notify.c ${TESTOBJS}
@@ -248,6 +253,9 @@ tests/test_race_finish: tests/test_race_finish.c ${TESTOBJS}
 tests/test_race_progress: tests/test_race_progress.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
+tests/test_race_start: tests/test_race_start.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
 tests/test_quali_overtime: tests/test_quali_overtime.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
@@ -273,6 +281,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_bop
 	tests/test_car_reuse
 	tests/test_chat_sender
+	tests/test_client_rules
 	tests/test_disconnect_notify
 	tests/test_first_lap
 	tests/test_grid
@@ -282,6 +291,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_public_server
 	tests/test_race_finish
 	tests/test_race_progress
+	tests/test_race_start
 	tests/test_quali_overtime
 	tests/test_results_dump
 	tests/test_standings

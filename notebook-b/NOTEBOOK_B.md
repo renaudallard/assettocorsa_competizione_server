@@ -639,14 +639,15 @@ AssistRules      u8 u8 f32 f32 u8[6]
                   2 = "unset" sentinel)
 GraphicsRules    u8[6]          (0 5 0 5 0 4 defaults)
 RealismRules     u8 u8 f32 u8 f32 f32 u8[9]
-                 (0 0 grip=0.8 1 fuel=1.0 tyre=0.5 1 1 1 1 1 1 1 1 2)
+                 (0 0 grip=0.8 1 fuel=1.0 tyre=0.5 1 1 1 1 1 1 1 1 2;
+                  the last 1 is shortFormationLap)
 GameplayRules    u8 u8 u8 u8 u8 u32   (0 0 2 100 100 15)
 OnlineRules      u8 u8 u8 u8 u16 u8[10]
-                 (0 0 formation_type, short_formation,
-                  post_race_seconds=300, weather_randomness=10,
-                  medals=3, auto_dq, randomize, dump_lb,
-                  dump_entries, race_locked, ignore_disconnects,
-                  misc, misc)
+                 (0 0 2 2 300 10 3, then eight times 2; nothing here
+                  comes from settings.json. The stock server sends 1
+                  as the third of the eight when assistRules.json has
+                  the undocumented key forceCockpitcams, and changes
+                  some of them on competition servers)
 RaceDirectorRules u8 u8 u8 u32 u32 u32 u8
                  (0 0 0 count=100 tickrate=3000 fifteen=15
                   default_formation=3)

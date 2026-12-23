@@ -464,7 +464,7 @@ advertised slot count stays at `maxCarSlots`.
 | `unsafeRejoin` | `0` | Default refuses fresh mid-race handshakes (race locked), matching the exe; `1` allows them.  Inverse of `isRaceLocked`, which overrides it when present. |
 | `formationLapType` | `3` | Race-start variant (matches exe ctor default). `3` / `5` = silent path (`FUN_14012f300`, 1000 ms phase-4 window, no chat — public-server default). `1` / `4` = verbose path (`FUN_14012f4a0`, random 3000-5500 ms window, "Race start initialized" chat — private servers only; the exe force-downgrades `1` to `3` on public). `2` is rejected and snapped to `3` by both the exe and accd. |
 | `isPrepPhaseLocked` | `0` | `1` freezes the preparation phase; returning drivers still pass (same knob as the `/lockprep` admin command). |
-| `shortFormationLap` | `1` | Shortens the formation lap (parsed and passed through; exe forces `1` on public servers). |
+| `shortFormationLap` | `1` | `1` = short formation lap, `0` = full formation lap.  As on the stock server, a public server always uses `1`. |
 | `writeLatencyFileDumps` | `0` | `1` writes `results/latency_<timestamp>_<P|Q|R>.csv` — per-keepalive row per authenticated conn with `mono_ms,conn_id,steam_id,avg_rtt_ms,clock_offset_ms`.  Rotates at each session boundary. |
 | `latencyStrategy` | `0` | Relay-timestamp projection mode: `0` = slewed average-RTT (Mode B, the dedicated-server default), non-zero = min-RTT (Mode A).  Runtime-togglable via `/latencymode`. |
 | `doDriverSwapBroadcast` | `1` | `0` suppresses the 0x47 driver-swap-state fan-out; swap progress stays on the swapping car. |

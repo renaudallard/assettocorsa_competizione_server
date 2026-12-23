@@ -117,58 +117,25 @@ randomize_green_trigger(const struct Server *s)
 }
 
 /*
- * Auto-derive shortFormationLap from the session list.  Matches
- * exe FUN_140029eb0 line 261 which sets ServerState+0x230 = 1
- * unless at least one race session has duration_seconds > 0x99c
- * (= 2460, a strict compare).  41 minutes is exactly 2460 s, so a
- * race of exactly 41 minutes stays short and only a race longer than
- * 41 minutes flips the flag to 0 (standard formation).  duration is
- * whole minutes here, so duration_min > 41 is the exact equivalent.
- *
- * The JSON "shortFormationLap" key in settings.json lands on a
- * different struct (SettingsConfig+0x110 per FUN_140106300 line
- * 619-621) and is NOT used for the formation_start transform —
- * the transform reads only the auto-derived byte.  We keep
- * s->short_formation_lap loaded for parity but ignore it here.
- */
-static uint8_t
-auto_short_formation(const struct Server *s)
-{
-	int i;
-	for (i = 0; i < s->session_count; i++) {
-		const struct SessionDef *def = &s->sessions[i];
-		if (def->session_type == 10 && def->duration_min > 41) {
-			/*
-			 * Exe FUN_140023700 overrides the long-race auto-derive
-			 * to 1 (short) on public-MP servers, matching the check
-			 * applied to forceEntryList / allowAutoDQ / dumpEntryList.
-			 */
-			if (server_is_public(s))
-				return 1;
-			return 0;	/* long race on private server */
-		}
-	}
-	return 1;	/* short formation */
-}
-
-/*
  * FUN_14012f640 transform.  When formation_lap_type is not 3 or 5
  * (i.e. anything other than the silent path), the exe shifts the
  * formation_start trigger earlier in the lap before storing it in
- * SessionManager+0x288.  The shift depends on the auto-derived
- * short-formation byte:
+ * SessionManager+0x288. The shift depends on shortFormationLap:
  *
- *   shortFormation == 0 (long): start -= 0.16, wrap at 0
- *   shortFormation != 0 AND start > 0.7: start -= 0.5
+ *   0 (full lap): start -= 0.16, wrap at 0
+ *   1 (short lap) AND start > 0.7: start -= 0.5
  *
  * Without this, brands_hatch (formation_start = 0.7299) on a
  * non-silent formation type fires the formation-end gate at 73 %
  * of the lap on our server while the windows server fires it at
- * 22-57 % depending on whether a 41+ min race is in the schedule.
+ * 23 % or 57 %.
  *
  * Exe call site: FUN_14002f710 line 148-150:
  *   if ((formation_lap_type - 3) & 0xfd) != 0
  *       fVar43 = FUN_14012f640(fVar43, ServerState+0x230);
+ * ServerState+0x230 is the setting itself. FUN_140029eb0 replaces it
+ * by one derived from the race length, but only when the lobby sets up
+ * a competition server.
  */
 static float
 effective_formation_start(const struct Server *s)
@@ -177,7 +144,7 @@ effective_formation_start(const struct Server *s)
 
 	if (s->formation_lap_type == 3 || s->formation_lap_type == 5)
 		return v;	/* silent path — no transform */
-	if (auto_short_formation(s) == 0) {
+	if (!s->short_formation_lap) {
 		v -= 0.16f;
 		if (v < 0.0f)
 			v += 1.0f;
@@ -614,10 +581,9 @@ session_start(struct Server *s)
 		    (double)s->green_trigger_start,
 		    (double)s->green_trigger_end);
 		log_info("session_start: formation_lap_type=%u "
-		    "shortFormation auto=%u (json=%u) "
+		    "short_formation_lap=%u "
 		    "formation_start raw=%.4f effective=%.4f",
 		    (unsigned)s->formation_lap_type,
-		    (unsigned)auto_short_formation(s),
 		    (unsigned)s->short_formation_lap,
 		    (double)s->formation_trigger_start,
 		    (double)effective_formation_start(s));
@@ -792,9 +758,12 @@ session_advance_race_triggers(struct Server *s, float leader_pos)
 		 * zone to near-whole-lap so it covers the grid, exactly as
 		 * formationLapType 3 already does.  Non-degenerate tracks (the
 		 * transformed zone still covers the grid, e.g. spa where the
-		 * green zone wraps past the S/F line) are unaffected.
+		 * green zone wraps past the S/F line) are unaffected. Before a
+		 * full formation lap the cars stand elsewhere and drive into
+		 * the zone, so it needs no fallback.
 		 */
-		if (!wrapped_range_contains(s->formation_trigger_start, fstart,
+		if (s->short_formation_lap &&
+		    !wrapped_range_contains(s->formation_trigger_start, fstart,
 		    pre_green))
 			fstart = s->formation_trigger_start;
 		if (wrapped_range_contains(leader_pos, fstart, pre_green)) {

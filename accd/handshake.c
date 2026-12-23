@@ -115,8 +115,8 @@ parse_driverinfo_len(const unsigned char *buf, size_t len)
  *   GraphicsRules (6 u8)
  *   RealismRules  (2 u8 + f32 grip + u8 + f32 fuel + f32 tyre + 9 u8)
  *   GameplayRules (5 u8 + u32)
- *   OnlineRules   (13 u8 including u16 post_race_seconds)
- *   RaceDirectorRules (3 u8 + 4 u32)
+ *   OnlineRules   (14 u8 + u16 maxPing)
+ *   RaceDirectorRules (4 u8 + 3 u32)
  *   5 x u16 vector counts (4 empty + 1 event_count=1)
  *
  * Most values are server-wide defaults shared by all Kunos setups;
@@ -179,7 +179,11 @@ write_season_entity(struct ByteBuf *bb, struct Server *s)
 	if (wr_u8(bb, 1) < 0) return -1;
 	if (wr_u8(bb, 1) < 0) return -1;
 	if (wr_u8(bb, 1) < 0) return -1;
-	if (wr_u8(bb, 1) < 0) return -1;
+	/*
+	 * fastRollingStart, which places the cars for the formation lap.
+	 * The exe always sends 0 on isCPServer servers, accd does not.
+	 */
+	if (wr_u8(bb, s->short_formation_lap) < 0) return -1;
 	if (wr_u8(bb, 2) < 0) return -1;
 
 	/* GameplayRules: defaults (100, 100, 15). */
@@ -191,18 +195,22 @@ write_season_entity(struct ByteBuf *bb, struct Server *s)
 	if (wr_u32(bb, 15) < 0) return -1;
 
 	/*
-	 * OnlineRules (14 bytes observed in Kunos capture2):
-	 *   u8 u8 formationLapType shortFormationLap
-	 *   u16 postRaceSeconds u8 weatherRandomness u8 trackMedals
-	 *   6 x u8 flag (all 0x02)
+	 * OnlineRules (FUN_14011dc40), all constructor defaults:
+	 *   u8 eventIndex u8 sessionIndex u8 singleEvents u8 loopSeason
+	 *   u16 maxPing u8 lagSecs u8 lagCount
+	 *   8 x u8 flag (all 0x02)
+	 * The exe changes some of the flags on competition servers and for
+	 * the undocumented key forceCockpitcams in assistRules.json.
 	 */
 	if (wr_u8(bb, 0) < 0) return -1;
 	if (wr_u8(bb, 0) < 0) return -1;
-	if (wr_u8(bb, 2) < 0) return -1;	/* formationLapType (OnlineRules "inherit" sentinel — runtime value is in the +0x1dc tail, not here; Kunos wire shows 0x02 regardless of ServerSettings.formationLapType) */
-	if (wr_u8(bb, 2) < 0) return -1;	/* shortFormationLap */
-	if (wr_u16(bb, 300) < 0) return -1;	/* postRaceSeconds */
-	if (wr_u8(bb, 10) < 0) return -1;	/* weatherRandomness (OnlineRules ctor constant — runtime value travels via EventConfig.weatherRandomness and the WeatherStatus isDynamic bit, not here) */
-	if (wr_u8(bb, 3) < 0) return -1;	/* trackMedalsRequirement */
+	if (wr_u8(bb, 2) < 0) return -1;
+	if (wr_u8(bb, 2) < 0) return -1;
+	if (wr_u16(bb, 300) < 0) return -1;
+	if (wr_u8(bb, 10) < 0) return -1;
+	if (wr_u8(bb, 3) < 0) return -1;
+	if (wr_u8(bb, 2) < 0) return -1;
+	if (wr_u8(bb, 2) < 0) return -1;
 	if (wr_u8(bb, 2) < 0) return -1;
 	if (wr_u8(bb, 2) < 0) return -1;
 	if (wr_u8(bb, 2) < 0) return -1;
@@ -211,11 +219,9 @@ write_season_entity(struct ByteBuf *bb, struct Server *s)
 	if (wr_u8(bb, 2) < 0) return -1;
 
 	/*
-	 * RaceDirectorRules (18 bytes observed):
-	 *   5 x u8 + u32 tickrate + u32 + u32 + u8
+	 * RaceDirectorRules (16 bytes observed):
+	 *   3 x u8 + u32 + u32 + u32 + u8
 	 */
-	if (wr_u8(bb, 2) < 0) return -1;
-	if (wr_u8(bb, 2) < 0) return -1;
 	if (wr_u8(bb, 0) < 0) return -1;
 	if (wr_u8(bb, 0) < 0) return -1;
 	if (wr_u8(bb, 0) < 0) return -1;

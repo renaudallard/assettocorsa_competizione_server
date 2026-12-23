@@ -1271,6 +1271,12 @@ lobby_apply_cp_event(struct LobbyClient *l, struct Server *s,
 		for (i = 0; i < n_sessions; i++)
 			s->sessions[i] = parsed[i];
 	}
+	/* A race of more than 41 minutes has a full formation lap. */
+	s->short_formation_lap = 1;
+	for (i = 0; i < s->session_count; i++)
+		if (s->sessions[i].session_type == 10 &&
+		    s->sessions[i].duration_min > 41)
+			s->short_formation_lap = 0;
 
 	session_reset(s, 0);
 	chat_weekend_reset_broadcast(s);
