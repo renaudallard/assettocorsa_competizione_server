@@ -77,6 +77,27 @@ split(struct Server *s, int car, uint8_t sector, int32_t clock)
 }
 
 static void
+line(struct Server *s, int car, int32_t ms, int32_t clock)
+{
+	struct Conn c;
+	struct ByteBuf b;
+	memset(&c, 0, sizeof(c));
+	c.car_id = car;
+	c.conn_id = (uint16_t)car;
+	c.state = CONN_AUTH;
+	c.clock_base_ms = (int64_t)session_green_ms(s);
+	bb_init(&b);
+	wr_u8(&b, 0x21);
+	wr_i32(&b, ms);
+	wr_i32(&b, clock);
+	wr_u8(&b, 0);
+	wr_u16(&b, 0);
+	wr_u8(&b, 0);
+	h_sector_split_single(s, &c, b.data, b.wpos);
+	bb_free(&b);
+}
+
+static void
 check_live_order(void)
 {
 	struct Server *s = setup();
@@ -122,24 +143,7 @@ check_live_order(void)
 	expect(s->cars[0].race.last_split_id == 2 &&
 	    s->cars[0].race.last_split_ms == 359000,
 	    "sector that does not exist recorded");
-	{
-		struct Conn c;
-		struct ByteBuf lap;
-		memset(&c, 0, sizeof(c));
-		c.car_id = 1;
-		c.conn_id = 1;
-		c.state = CONN_AUTH;
-		c.clock_base_ms = (int64_t)session_green_ms(s);
-		bb_init(&lap);
-		wr_u8(&lap, 0x21);
-		wr_i32(&lap, 99000);
-		wr_i32(&lap, 400000);
-		wr_u8(&lap, 0);
-		wr_u16(&lap, 0);
-		wr_u8(&lap, 0);
-		h_sector_split_single(s, &c, lap.data, lap.wpos);
-		bb_free(&lap);
-	}
+	line(s, 1, 99000, 400000);
 	expect(s->cars[1].race.lap_count == 4 &&
 	    s->cars[1].race.last_split_id == 0,
 	    "finish-line crossing did not reset sector progress");
@@ -198,6 +202,60 @@ check_before_green(void)
 	board_get(s, 0, &board);
 	expect(board.n == 2 && (int32_t)board.cars[0].time == -2000,
 	    "time before the green flag not negative");
+	server_free(s);
+	free(s);
+}
+
+/*
+ * On a full formation lap the clients report sector 1 and, at the line, a
+ * lap of -1 ms. Some tracks have the start after the line, so the race may
+ * not have a start time yet. The second car is at the line first, the
+ * other one before or after the race got its start time.
+ */
+static void
+check_formation_lap(int after)
+{
+	struct Server *s = setup();
+	uint64_t now = mono_ms();
+	struct board board;
+	int i;
+
+	for (i = 0; i < 2; i++) {
+		s->cars[i].race.lap_count = 0;
+		s->cars[i].race.last_split_ms = 0;
+		s->cars[i].race.last_split_id = SPLIT_ID_NONE;
+	}
+	s->session.green_fired = 0;
+	s->session.ts_valid = 1;
+	s->session.ts[0] = s->session.ts[1] = now - 100000;
+	for (i = 2; i < 7; i++)
+		s->session.ts[i] = UINT64_MAX;
+	s->session.formation_ended = 1;
+	s->session.green_trigger = s->green_trigger_start;
+	s->session_start_ms = now - 100000;
+
+	split(s, 0, 0, 40000);
+	split(s, 1, 0, 41000);
+	line(s, 1, -1, 98000);
+	if (!after)
+		line(s, 0, -1, 99000);
+	board_get(s, 0, &board);
+	expect(board.n == 2 && board.cars[0].time == INT32_MAX &&
+	    board.cars[1].time == INT32_MAX, "times before the race has any");
+
+	(void)session_advance_race_triggers(s, s->green_trigger_start + 0.01f);
+	expect(s->session.green_fired, "race not started");
+	if (after)
+		line(s, 0, -1, -500);
+	expect(s->cars[0].race.lap_count == 1 &&
+	    s->cars[1].race.lap_count == 1, "formation lap not counted");
+	expect(s->cars[1].race.position == 1,
+	    "first car at the line not in front");
+	board_get(s, 0, &board);
+	expect(board.n == 2 && (int32_t)board.cars[0].time < -500 &&
+	    (int32_t)board.cars[1].time < 0 &&
+	    (int32_t)board.cars[0].time < (int32_t)board.cars[1].time,
+	    "wrong times for the crossings before the green flag");
 	server_free(s);
 	free(s);
 }
@@ -275,6 +333,8 @@ main(void)
 	check_live_order();
 	check_boundaries();
 	check_before_green();
+	check_formation_lap(0);
+	check_formation_lap(1);
 	check_finish();
 	check_results_record();
 	if (failed)

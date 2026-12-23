@@ -108,10 +108,17 @@ void	session_recompute_standings(struct Server *s);
  * (ts[3]).  For practice and qualifying that is the end of the
  * pre-session countdown; for a race it is the position-triggered
  * start, which stays at the UINT64_MAX sentinel until the trigger
- * fires, so the formation out-lap falls back to the start of the
- * session itself.
+ * fires, and the start of the session itself takes its place.
  */
 uint64_t session_green_ms(const struct Server *s);
+
+/*
+ * A time on the server clock as the time since the green flag, clamped to
+ * the i32 the standings carry. It is negative for a car that got to the
+ * line before the flag. A race that waits for its start has no times yet,
+ * they are INT32_MAX.
+ */
+int32_t	session_time(const struct Server *s, int64_t at);
 
 /*
  * Driver-stint tracker (FUN_14012ae10 equivalent).

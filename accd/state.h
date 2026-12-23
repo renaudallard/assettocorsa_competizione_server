@@ -283,16 +283,18 @@ struct CarRaceState {
 	int32_t		last_lap_splits_ms[3];
 	int32_t		best_sectors_ms[3];
 	/*
-	 * Last split this car posted: when it happened, in the session
-	 * frame, and which split it was. The leaderboard record carries
-	 * both (car+0x1f0 and the byte at car+0x1f8), so the client can
-	 * show split progress between lap completions, and the race order
-	 * follows them. split_id counts within the current lap: 1 after
-	 * the first sector, 2 after the second, 3 after the third, back to
-	 * 0 on the S/F crossing. SPLIT_ID_NONE means the car has not posted
-	 * one yet this session and the record emits the INT32_MAX / 0xff
-	 * pair the stock server starts from.
+	 * Last split this car posted: when it happened, on the server
+	 * clock and as session_time(), and which split it was. The
+	 * leaderboard record carries the last two (car+0x1f0 and the byte
+	 * at car+0x1f8), so the client can show split progress between lap
+	 * completions, and the race order follows them. split_id counts
+	 * within the current lap: 1 after the first sector, 2 after the
+	 * second, 3 after the third, back to 0 on the S/F crossing.
+	 * SPLIT_ID_NONE means the car has not posted one yet this session
+	 * and the record emits the INT32_MAX / 0xff pair the stock server
+	 * starts from.
 	 */
+	int64_t		last_split_at;
 	int32_t		last_split_ms;
 	uint8_t		last_split_id;
 	int32_t		lap_history_ms[ACC_LAP_HISTORY];

@@ -174,7 +174,9 @@
   qualifying to race boundary, `0x3e` session results at session end.
   As on the stock server, a lap counts once the car has reported its
   sector 1, so the first lap of a car that starts from the pits counts
-  even though the game flags it as an out-lap.
+  even though the game flags it as an out-lap.  A full formation lap
+  counts as well, the game reports it as a lap without a time, but not
+  with `formationLapType: 0`, which drops its first sector.
 - **Results file writer** — `results/YYYYMMDD_HHMMSS_<type>.json`
   matching the stock server schema, written when a session completes
   and, as the stock server does, when the server empties mid-session.  The top-level `laps` array logs

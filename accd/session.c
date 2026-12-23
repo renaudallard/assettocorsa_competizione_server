@@ -801,6 +801,7 @@ session_advance_race_triggers(struct Server *s, float leader_pos)
 		int silent = (s->formation_lap_type == 3 ||
 		    s->formation_lap_type == 5);
 		float lo, hi;
+		int i;
 
 		if (silent) {
 			/*
@@ -897,6 +898,18 @@ session_advance_race_triggers(struct Server *s, float leader_pos)
 		 */
 		ss->ts[6] = ss->ts[5] +
 		    (uint64_t)s->post_race_s * 1000ull;
+		/*
+		 * The splits of the formation lap get their times now, and
+		 * the times decide the order from here on, not the grid.
+		 */
+		for (i = 0; i < ACC_MAX_CARS; i++) {
+			struct CarRaceState *r = &s->cars[i].race;
+
+			if (r->last_split_id != SPLIT_ID_NONE)
+				r->last_split_ms = session_time(s,
+				    r->last_split_at);
+		}
+		session_recompute_standings(s);
 		log_info("green flag (%s): leader norm_pos=%.3f trigger=%.3f "
 		    "active_dur=%llums fire_in=%llums",
 		    silent ? "silent" : "verbose",
@@ -1055,6 +1068,16 @@ session_green_ms(const struct Server *s)
 	if (s->session.ts_valid && s->session.ts[3] != UINT64_MAX)
 		return s->session.ts[3];
 	return s->session_start_ms;
+}
+
+int32_t
+session_time(const struct Server *s, int64_t at)
+{
+	int64_t t = at - (int64_t)session_green_ms(s);
+
+	if (t > INT32_MAX || (session_is_race(s) && !s->session.green_fired))
+		return INT32_MAX;
+	return t < INT32_MIN ? INT32_MIN : (int32_t)t;
 }
 
 const char *

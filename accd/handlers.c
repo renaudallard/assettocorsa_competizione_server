@@ -211,20 +211,21 @@ out:
 }
 
 /* ----- 0x20 ACP_SECTOR_SPLIT ------------------------------------ */
-/*
- * A client clock time through the connection's monotonic base, then
- * relative to the green flag, clamped to the i32 the standings carry.
- * It is negative for a car that gets to the line before the flag.
- */
-static int32_t
-green_relative_ms(const struct Server *s, const struct Conn *c, int32_t t)
+/* A client clock time on the clock of the server. */
+static int64_t
+client_time(const struct Conn *c, int32_t t)
 {
-	int64_t adj = (int64_t)t + c->clock_base_ms -
-	    (int64_t)session_green_ms(s);
+	return (int64_t)t + c->clock_base_ms;
+}
 
-	if (adj < INT32_MIN)
-		return INT32_MIN;
-	return adj > INT32_MAX ? INT32_MAX : (int32_t)adj;
+/* A car made a split, id counts those of its lap and is 0 at the line. */
+static void
+note_split(const struct Server *s, const struct Conn *c,
+    struct CarRaceState *race, int32_t clock, uint8_t id)
+{
+	race->last_split_at = client_time(c, clock);
+	race->last_split_ms = session_time(s, race->last_split_at);
+	race->last_split_id = id;
 }
 
 /* A lap is open from its first split to the next crossing of the line. */
@@ -329,9 +330,8 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 		 * crossing of the line sets it back to 0 in
 		 * h_sector_split_single.
 		 */
-		race->last_split_ms = green_relative_ms(s, c, clock_ms);
-		if (sector_index == nsplits)
-			race->last_split_id = nsplits + 1;
+		note_split(s, c, race, clock_ms,
+		    sector_index == nsplits ? nsplits + 1 : nsplits);
 	}
 	/* Append to the arrival-ordered per-lap split buffer (exe car+0x1d0
 	 * vector) for the 0x3a relay below. */
@@ -518,7 +518,7 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 	if ((car_field & 0x0005) == 0 && split_time >= 0)
 		lobby_notify_lap(&s->lobby, s->cars[c->car_id].car_id,
 		    (uint16_t)s->cars[c->car_id].race_number, split_time,
-		    green_relative_ms(s, c, lap_time));
+		    session_time(s, client_time(c, lap_time)));
 	/*
 	 * A lap is recorded when sector 1 opened it, whatever its flags: a
 	 * car that starts from the pits has the out-lap flag on a real lap.
@@ -558,16 +558,15 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 		int invalid = has_cut || is_out_lap;
 
 		/*
-		 * Reject negative wire lap_ms.  The field is signed only
-		 * because the kunos wire shape is i32; a real client never
-		 * produces lap_ms < 0.  Without the guard, a crafted 0x21
-		 * with lap_time = -1000 would set best_lap_ms negative
-		 * (the existing best==0 sentinel fires), and session.c's
-		 * cmp_cars would then sort the attacker ahead of every
-		 * legitimate driver.  Same path also pollutes lobby +
-		 * SMPR last_lap_ms.  Treat negative as "invalid lap" so
-		 * lap_count still advances but no lap-time field is
-		 * updated from the corrupt value.
+		 * Reject negative wire lap_ms. A real client sends -1 for a
+		 * full formation lap, which counts as a lap without a time.
+		 * Without the guard, a crafted 0x21 with lap_time = -1000
+		 * would set best_lap_ms negative (the existing best==0
+		 * sentinel fires), and session.c's cmp_cars would then sort
+		 * the attacker ahead of every legitimate driver. Same path
+		 * also pollutes lobby + SMPR last_lap_ms. Treat negative as
+		 * "invalid lap" so lap_count still advances but no lap-time
+		 * field is updated from the corrupt value.
 		 */
 		if (lap_ms < 0)
 			invalid = 1;
@@ -708,8 +707,7 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			 * the value kept growing across phase and session
 			 * boundaries and ended up longer than the race.
 			 */
-			race->last_split_ms = green_relative_ms(s, c, lap_time);
-			race->last_split_id = 0;
+			note_split(s, c, race, lap_time, 0);
 		}
 
 		/* Local rating EWMA: clean lap +5 SA, cut -25, out-lap
