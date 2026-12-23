@@ -198,12 +198,36 @@ check_departed_finisher(void)
 	free(s);
 }
 
+/* The driver stint limit is a race rule. */
+static void
+check_long_stint(uint8_t type, int dq)
+{
+	struct Server *s = race_in_overtime();
+	struct Conn *c;
+
+	s->sessions[0].session_type = type;
+	s->driver_stint_time_s = 3300;
+	c = add_car(s, 0, 40, 1);
+	s->cars[0].race.driver_stint_ms[0] = 3400000;
+	cross(s, c);
+	stint_check_violations(s);
+	expect(s->cars[0].race.disqualified == dq,
+	    dq ? "long stint allowed in a race" :
+	    "disqualified for a long stint outside a race");
+	conn_drop(s, c);
+	server_free(s);
+	free(s);
+}
+
 int
 main(void)
 {
 	check_finish_order();
 	check_deadline();
 	check_departed_finisher();
+	check_long_stint(0, 0);
+	check_long_stint(4, 0);
+	check_long_stint(10, 1);
 	if (failed)
 		return 1;
 	printf("PASS: race overtime finish order, deadline and race-end "

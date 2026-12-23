@@ -1838,16 +1838,19 @@ race_end_check_car(struct Server *s, int i, int is_race)
 	r->race_end_checked = 1;
 	/* Flush any in-progress stint before checking. */
 	stint_stop_tracking(s, i);
-	if (r->disqualified)
-		return;	/* already DQ'd, skip */
+	/*
+	 * FUN_14012b380 only makes these checks in a race. A stint in
+	 * practice or qualifying can last as long as the session.
+	 */
+	if (!is_race || r->disqualified)
+		return;
 
 	/*
 	 * Mandatory-pitstop violation (FUN_14012ae10 first DQ
 	 * branch, Disqualified_IgnoredMandatoryPit, category 6).
-	 * Only runs in race sessions where the car actually raced.
+	 * Only runs where the car actually raced.
 	 */
-	if (is_race && s->mandatory_pit_count > 0 &&
-	    r->lap_count > 0 &&
+	if (s->mandatory_pit_count > 0 && r->lap_count > 0 &&
 	    r->mandatory_pit_served < s->mandatory_pit_count) {
 		log_info("Car %d ignored mandatory pit (need %u, "
 		    "served %u) -> DQ", i,
@@ -1876,7 +1879,7 @@ race_end_check_car(struct Server *s, int i, int is_race)
 	 * limit, same as the stint-limit check below; single-driver
 	 * entries are exempt.
 	 */
-	if (is_race && s->driver_stint_time_s != 0 &&
+	if (s->driver_stint_time_s != 0 &&
 	    car->driver_count > 1 && r->lap_count > 0) {
 		int skipped = -1;
 
