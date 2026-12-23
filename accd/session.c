@@ -1060,13 +1060,15 @@ cmp_cars(const struct Server *s, const struct CarEntry *a,
 	 * The exe race sort folds unserved TP into this tiebreak; accd
 	 * deliberately does not - penalties carry no live sort weight and are
 	 * converted to TP at race end. The qualy comparator is FUN_140120c90.
+	 *
+	 * The lap counts are equal here. A formation crossing can set
+	 * race_time_ms before green. Until both cars complete a racing lap,
+	 * do not put a car with no crossing ahead of one that reported it.
 	 */
-	if (ra->race_time_ms != rb->race_time_ms)
+	if (ra->lap_count > 0 && ra->race_time_ms != rb->race_time_ms)
 		return ra->race_time_ms < rb->race_time_ms ? -1 : 1;
 	/*
-	 * Race tiebreak: before any lap is complete (and between sector
-	 * splits), lap_count and race_time_ms match for every car.  Fall
-	 * back to grid_position so the pole sitter leads the formation
+	 * Fall back to grid_position so the pole sitter leads the formation
 	 * lap and the green-flag trigger picks position==1 correctly.
 	 */
 	if (ra->grid_position != rb->grid_position) {

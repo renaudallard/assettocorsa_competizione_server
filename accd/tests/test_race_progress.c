@@ -164,6 +164,57 @@ check_boundaries(void)
 }
 
 static void
+check_formation_crossing(void)
+{
+	struct Server *s = setup();
+	struct Conn c;
+	struct ByteBuf lap;
+	int i;
+
+	s->session.green_fired = 0;
+	s->session.phase = PHASE_FORMATION;
+	s->session.ts_valid = 1;
+	s->session.ts[3] = UINT64_MAX;
+	s->session_start_ms = mono_ms();
+	for (i = 0; i < 2; i++) {
+		struct CarRaceState *r = &s->cars[i].race;
+
+		r->lap_count = 0;
+		r->race_time_ms = 0;
+		r->last_split_id = SPLIT_ID_NONE;
+	}
+	/* Only the pole car reports the crossing before green. */
+	memset(&c, 0, sizeof(c));
+	c.car_id = 0;
+	c.state = CONN_AUTH;
+	c.clock_base_ms = (int64_t)s->session_start_ms;
+	bb_init(&lap);
+	wr_u8(&lap, 0x21);
+	wr_i32(&lap, 37000);
+	wr_i32(&lap, 37000);
+	wr_u8(&lap, 0);
+	wr_u16(&lap, 0x0004);
+	wr_u8(&lap, 0);
+	h_sector_split_single(s, &c, lap.data, lap.wpos);
+	bb_free(&lap);
+	expect(s->cars[0].race.lap_count == 0 &&
+	    s->cars[0].race.race_time_ms == 37000,
+	    "the formation crossing must record a time without a lap");
+	expect(s->cars[0].race.position == 1 && s->cars[1].race.position == 2,
+	    "the first formation crossing changed the grid order");
+
+	s->session.green_fired = 1;
+	s->session.phase = PHASE_SESSION;
+	s->session.ts[3] = s->session_start_ms + 50000;
+	session_recompute_standings(s);
+	expect(s->cars[0].race.position == 1, "green changed the grid order");
+	split(s, 1, 0, 30000);
+	expect(s->cars[1].race.position == 1, "the first sector did not change the order");
+	server_free(s);
+	free(s);
+}
+
+static void
 check_missing_clock(void)
 {
 	struct Server *s = setup();
@@ -214,6 +265,7 @@ main(void)
 {
 	check_live_order();
 	check_boundaries();
+	check_formation_crossing();
 	check_missing_clock();
 	check_finish();
 	if (failed)
