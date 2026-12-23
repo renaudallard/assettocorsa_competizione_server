@@ -1943,6 +1943,8 @@ Top-level structure:
 
 Times are integers in milliseconds. `carId` in the result file is **not** the same as `CarIndex` in the broadcasting protocol — `carId` appears to be an internal numeric identifier (values like 1073 in the example).
 
+A time that does not exist is 2147483647: `lastLap` without a lap, `bestLap` and the three `bestSplits` without a valid one, `bestlap` of a session without any, and `totalTime` of a car without a split, which has 4294967295 in `lastSplitId`. `lastSplits` and the `splits` of a lap only have the sectors that the car reported, so `lastSplits` is empty without a lap.
+
 `penalties` has every penalty of a car except time penalties: the ones that were served, cleared or replaced by a harder one, and the one that is still open. `penaltyValue` is the number of laps that were left to serve it. The lap numbers start at 0 and do not go past the last lap of the car. A penalty that was not cleared has 0 in `clearedInLap`, and a car without a lap has -1 in both. When a car that had a penalty before takes the flag with nothing open, the stock server adds an empty entry, `None` as `penalty` and 0 as `penaltyValue`. Every car in the list has a line in `leaderBoardLines`, one that left before its first lap too.
 
 The time penalties of a car are one entry in `post_race_penalties` with the total in seconds as `penaltyValue`. The rest of that entry is always the same: reason `Cutting`, penalty `PostRaceTime`, driver 0 and 0 for both laps, or -1 for a car without a lap.

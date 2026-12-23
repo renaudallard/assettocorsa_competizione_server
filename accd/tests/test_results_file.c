@@ -1,6 +1,7 @@
 /*
- * What a results file says about the penalties of a race: every one that
- * a car had, with the laps that were left to serve it.
+ * What a results file says about the penalties of a race, every one that
+ * a car had with the laps that were left to serve it, and about the times
+ * that a car does not have.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -192,6 +193,58 @@ check_many(void)
 	teardown(s, 1, fd);
 }
 
+static void
+check_times(void)
+{
+	static const char *const want[] = {
+	    "\"bestlap\": 120000,",
+	    /* The first car has a lap with one sector. */
+	    "\"lastLap\": 120000,\n          \"lastSplits\": [30000],\n"
+	    "          \"bestLap\": 120000,\n"
+	    "          \"bestSplits\": [30000, 2147483647, 2147483647],\n"
+	    "          \"totalTime\": 120000,",
+	    /* The second one cut the track on its only lap. */
+	    "\"lastLap\": 121000,\n          \"lastSplits\": [30000],\n"
+	    "          \"bestLap\": 2147483647,\n"
+	    "          \"bestSplits\": [2147483647, 2147483647, 2147483647],",
+	    /* The third one never left the pits. */
+	    "\"lastLap\": 2147483647,\n          \"lastSplits\": [],\n"
+	    "          \"bestLap\": 2147483647,\n"
+	    "          \"bestSplits\": [2147483647, 2147483647, 2147483647],\n"
+	    "          \"totalTime\": 2147483647,",
+	    "\"isValidForBest\": true, \"splits\": [30000] }"
+	};
+	const char *text;
+	struct Server *s;
+	struct Conn *c[3];
+	size_t i;
+	int fd[3];
+
+	s = setup(4, 3, c, fd);
+	lap(s, c[0], 1);
+	split(s, c[1], 0, 40000);
+	(void)cross(s, c[1], 121000, 121000, CUT, -1);
+	(void)results_write(s);
+	text = results_text();
+	for (i = 0; i < sizeof(want) / sizeof(want[0]); i++)
+		if (strstr(text, want[i]) == NULL) {
+			fprintf(stderr, "FAIL: times: not in the file:\n%s\n",
+			    want[i]);
+			failed = 1;
+		}
+	teardown(s, 3, fd);
+
+	/* A session without any lap has no best one. */
+	s = setup(4, 1, c, fd);
+	(void)results_write(s);
+	if (strstr(results_text(), "\"bestlap\": 2147483647,\n    "
+	    "\"bestSplits\": [2147483647, 2147483647, 2147483647],") == NULL) {
+		fprintf(stderr, "FAIL: times: best lap of an empty session\n");
+		failed = 1;
+	}
+	teardown(s, 1, fd);
+}
+
 int
 main(void)
 {
@@ -199,9 +252,10 @@ main(void)
 	check_race();
 	check_departed();
 	check_many();
+	check_times();
 	results_leave();
 	if (failed)
 		return 1;
-	printf("PASS: the results file lists every penalty\n");
+	printf("PASS: the results file has every penalty and unset times\n");
 	return 0;
 }

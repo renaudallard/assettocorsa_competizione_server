@@ -188,7 +188,8 @@
   — independent of the 16-slot ring that feeds the live leaderboard and
   the garage Previous-Laps panel.  `penalties` lists the penalties of
   each car (the last 32), the one that is still open too, with the laps
-  that were left to serve it.
+  that were left to serve it.  The last lap and the best times of a car
+  that has none are 2147483647.
 
 ### Telemetry & relay
 

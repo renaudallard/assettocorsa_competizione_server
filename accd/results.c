@@ -147,6 +147,25 @@ lap_number(const struct CarRaceState *race, int laps)
 	return laps < race->lap_count ? laps : race->lap_count - 1;
 }
 
+/* A lap or sector time, INT32_MAX like in the exe when there is none. */
+static int
+time_or_unset(int32_t ms)
+{
+	return ms > 0 ? ms : INT32_MAX;
+}
+
+/* The sector times of a lap, as many as the car reported. */
+static void
+fprint_splits(FILE *f, const int32_t ms[3])
+{
+	int i;
+
+	fprintf(f, "[");
+	for (i = 0; i < 3 && ms[i] > 0; i++)
+		fprintf(f, "%s%d", i > 0 ? ", " : "", (int)ms[i]);
+	fprintf(f, "]");
+}
+
 void
 results_laps_append(struct Server *s, uint16_t car_id, uint8_t driver_index,
     int32_t lap_time_ms, const int32_t splits_ms[3], int is_valid)
@@ -302,8 +321,8 @@ results_write(struct Server *s)
 	fprintf(f, "  \"sessionType\": \"%s\",\n", session_type_str(st, stype_buf, sizeof(stype_buf)));
 	fprintf(f, "  \"sessionResult\": {\n");
 	{
-		int32_t best_lap = 0;
-		int32_t best_sec[3] = { 0, 0, 0 };
+		int32_t best_lap = INT32_MAX;
+		int32_t best_sec[3] = { INT32_MAX, INT32_MAX, INT32_MAX };
 		int k;
 
 		for (k = 0; k < ACC_MAX_CARS; k++) {
@@ -317,13 +336,11 @@ results_write(struct Server *s)
 			 * lap by a later-DQ'd driver still counts.  Matches the
 			 * wire side (write_car_leaderboard_record).
 			 */
-			if (r->best_lap_ms > 0 &&
-			    (best_lap == 0 || r->best_lap_ms < best_lap))
+			if (r->best_lap_ms > 0 && r->best_lap_ms < best_lap)
 				best_lap = r->best_lap_ms;
 			for (j = 0; j < 3; j++)
 				if (r->best_sectors_ms[j] > 0 &&
-				    (best_sec[j] == 0 ||
-				    r->best_sectors_ms[j] < best_sec[j]))
+				    r->best_sectors_ms[j] < best_sec[j])
 					best_sec[j] = r->best_sectors_ms[j];
 		}
 		fprintf(f, "    \"bestlap\": %d,\n", (int)best_lap);
@@ -468,7 +485,7 @@ results_write(struct Server *s)
 		    car->current_driver_index);
 		fprintf(f, "        \"timing\": {\n");
 		fprintf(f, "          \"lastLap\": %d,\n",
-		    car->race.last_lap_ms);
+		    time_or_unset(car->race.last_lap_ms));
 		/*
 		 * lastSplits must reflect the splits of the most recently
 		 * completed lap.  Read from last_lap_splits_ms (snapshot
@@ -478,16 +495,14 @@ results_write(struct Server *s)
 		 * in-progress partial splits of the lap currently being
 		 * driven (e.g. [s0, s1, 0]) if dumped mid-lap.
 		 */
-		fprintf(f, "          \"lastSplits\": [%d, %d, %d],\n",
-		    car->race.last_lap_splits_ms[0],
-		    car->race.last_lap_splits_ms[1],
-		    car->race.last_lap_splits_ms[2]);
-		fprintf(f, "          \"bestLap\": %d,\n",
-		    car->race.best_lap_ms);
+		fprintf(f, "          \"lastSplits\": ");
+		fprint_splits(f, car->race.last_lap_splits_ms);
+		fprintf(f, ",\n          \"bestLap\": %d,\n",
+		    time_or_unset(car->race.best_lap_ms));
 		fprintf(f, "          \"bestSplits\": [%d, %d, %d],\n",
-		    car->race.best_sectors_ms[0],
-		    car->race.best_sectors_ms[1],
-		    car->race.best_sectors_ms[2]);
+		    time_or_unset(car->race.best_sectors_ms[0]),
+		    time_or_unset(car->race.best_sectors_ms[1]),
+		    time_or_unset(car->race.best_sectors_ms[2]));
 		/*
 		 * The last split of the car: its time, and how many splits
 		 * its lap had, 0 for the line. The unset pair is what the exe
@@ -575,9 +590,8 @@ results_write(struct Server *s)
 			fprintf(f, " \"laptime\": %d,", lp->lap_time_ms);
 			fprintf(f, " \"isValidForBest\": %s,",
 			    lp->is_valid ? "true" : "false");
-			fprintf(f, " \"splits\": [%d, %d, %d]",
-			    lp->splits_ms[0], lp->splits_ms[1],
-			    lp->splits_ms[2]);
+			fprintf(f, " \"splits\": ");
+			fprint_splits(f, lp->splits_ms);
 			fprintf(f, " }");
 			lap_first = 0;
 		}
