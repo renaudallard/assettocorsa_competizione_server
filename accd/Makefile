@@ -202,18 +202,19 @@ UNITTESTS =	tests/test_bop \
 		tests/test_grid \
 		tests/test_latency_relay \
 		tests/test_leaderboard \
+		tests/test_lobby_session \
 		tests/test_open_lap \
 		tests/test_penalty_finish \
 		tests/test_penalty_ladder \
-		tests/test_lobby_session \
 		tests/test_penalty_queue \
 		tests/test_public_server \
+		tests/test_quali_overtime \
 		tests/test_race_finish \
 		tests/test_race_progress \
 		tests/test_race_start \
-		tests/test_quali_overtime \
 		tests/test_results_dump \
 		tests/test_results_file \
+		tests/test_session_advance \
 		tests/test_standings \
 		tests/test_track_change
 TESTOBJS =	${OBJS:main.o=}
@@ -291,6 +292,9 @@ tests/test_results_file: tests/test_results_file.c tests/race.h \
 		tests/results_file.h ${TESTOBJS}
 	@${UNITTEST_LINK}
 
+tests/test_session_advance: tests/test_session_advance.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
 tests/test_standings: tests/test_standings.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
@@ -332,6 +336,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_quali_overtime
 	tests/test_results_dump
 	tests/test_results_file
+	tests/test_session_advance
 	tests/test_standings
 	tests/test_track_change
 	python3 tests/smoke_car_reuse.py

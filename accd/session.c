@@ -48,6 +48,7 @@ uint32_t arc4random_uniform(uint32_t);
 
 #include "bans.h"
 #include "bcast.h"
+#include "chat.h"
 #include "handshake.h"
 #include "log.h"
 #include "msg.h"
@@ -1655,23 +1656,15 @@ session_advance(struct Server *s)
 		uint8_t empty_results[2] = { SRV_SESSION_RESULTS, 0 };
 
 		/*
-		 * Weekend complete: loop back to session 0 silently.
-		 * Kunos does NOT emit 0x40 on the automatic wrap (81-min
-		 * replay saw 8 × 0x3e session-results and 0 × 0x40).
-		 * 0x40 is reserved for the admin /resetWeekend command,
-		 * not the natural end-of-sessions rollover.
+		 * Weekend complete: loop back to session 0, telling the
+		 * clients with an empty 0x3e and two 0x40 as the exe does
+		 * (chat_weekend_wrap_broadcast).
 		 *
 		 * Emit a trailing empty 0x3e (count=0) to clear the
 		 * client-side session-results widget before the wrap.
-		 * This is **accd-only** at this site: the wine-VM kunos
-		 * capture is too flaky to confirm whether the real exe
-		 * emits the same 2 B frame during natural wrap, so the
-		 * run_race_end pcap diff treats this as a wine flake
-		 * (see memory:feedback_wine_cpu_starvation_ring_evict).
-		 * Either way the empty frame is a widget hint that makes
-		 * the AC2 results panel collapse cleanly across the
-		 * wrap; clients that don't see it just keep showing the
-		 * previous-weekend frame until the next session's real
+		 * The exe sends the same 2 B frame here; clients that do
+		 * not see it keep showing the previous-weekend frame until
+		 * the next session's real
 		 * results arrive.  Cost is 2 bytes per peer per wrap.
 		 */
 		for (ci = 0; ci < ACC_MAX_CARS; ci++) {
@@ -1693,6 +1686,7 @@ session_advance(struct Server *s)
 		 */
 		bans_init(&s->kicks);
 		session_reset(s, 0);
+		chat_weekend_wrap_broadcast(s);
 		/*
 		 * Force-emit 0x36 after the wrap-to-session-0 reset.
 		 * session_reset zeroes leaderboard_cache_len so the next
@@ -1757,7 +1751,11 @@ session_advance(struct Server *s)
  * pre-green race (issue #17).  Mirrors the exe's FUN_14012e140, which
  * clamps every session-manager slot to now.  The tick's phase-transition
  * one-shot (results write + 0x3e broadcast + archive + ratings save) runs
- * first, then session_advance fires in the same tick (advance_at_ms == 0).
+ * first, then session_advance fires after the post-session wait, as for a
+ * session that ends by itself: the exe held 30 s of postRaceSeconds after a
+ * /next in a race's formation lap (capture 2026-12-24).  Without the wait
+ * the cars stayed on the track in the session after.  A /next during that
+ * wait ends it.
  *
  * With no schedule yet (no drivers) there is nothing to archive: advance
  * directly.
@@ -1767,6 +1765,7 @@ session_advance_now(struct Server *s)
 {
 	if (s->session.ts_valid) {
 		uint64_t now_ms = mono_ms();
+		int over = s->session.phase == PHASE_ADVANCE;
 		int k;
 
 		s->session.overtime_hold = 0;
@@ -1775,7 +1774,8 @@ session_advance_now(struct Server *s)
 		for (k = 1; k < 7; k++)
 			if (s->session.ts[k] > now_ms)
 				s->session.ts[k] = now_ms;
-		s->session.advance_at_ms = 0;
+		s->session.advance_at_ms = over ? 0 :
+		    now_ms + post_grace_ms(s);
 	} else {
 		session_advance(s);
 	}

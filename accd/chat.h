@@ -121,6 +121,7 @@ int	chat_do_track(struct Server *s, const char *args,
  * connections.
  */
 void	chat_weekend_reset_broadcast(struct Server *s);
+void	chat_weekend_wrap_broadcast(struct Server *s);
 int	chat_track_count(void);
 const char *
 	chat_track_name(int index);
