@@ -2867,7 +2867,12 @@ handshake_handle(struct Server *s, struct Conn *c,
 			for (ci = 0; ci < ACC_MAX_CARS; ci++)
 				if (s->cars[ci].used)
 					used++;
-			if (used >= server_car_slots(s)) {
+			if (used >= server_car_slots(s) &&
+			    server_is_listed(s, steam_buf)) {
+				log_info("%s is in the entry list: joins "
+				    "past maxCarSlots %d (%d cars)", steam_buf,
+				    server_car_slots(s), used);
+			} else if (used >= server_car_slots(s)) {
 				reason = REJECT_FULL;
 				/*
 				 * Wire parity with exe FUN_140025690:645:

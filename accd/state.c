@@ -190,6 +190,18 @@ track_changed(struct Server *s)
 	lobby_notify_track_changed(&s->lobby);
 }
 
+/* 1 if steam_id (as the handshake has it) is a playerID of entrylist.json. */
+int
+server_is_listed(const struct Server *s, const char *steam_id)
+{
+	int i;
+
+	for (i = 0; i < s->nlisted; i++)
+		if (strcmp(s->listed_ids[i], steam_id) == 0)
+			return 1;
+	return 0;
+}
+
 /*
  * Return the pit box count for a track. is_private selects the private
  * count (param_3 / +0xa080c), for every server that server_is_public()

@@ -174,6 +174,7 @@ entrylist_load(struct Server *s, const char *cfg_dir)
 	/* exe FUN_140103f90:115 stores (0 < value), not raw truthiness. */
 	s->force_entry_list = json_obj_get_int(root,
 	    "forceEntryList", 0) > 0;
+	s->nlisted = 0;
 	s->entrylist_version = (uint32_t)json_obj_get_int(root,
 	    "configVersion", 0);
 
@@ -306,6 +307,10 @@ entrylist_load(struct Server *s, const char *cfg_dir)
 			    json_obj_get_str(dnode, "shortName"));
 			utf8_copy(d->steam_id, sizeof(d->steam_id),
 			    json_obj_get_str(dnode, "playerID"));
+			if (d->steam_id[0] != '\0' &&
+			    s->nlisted < ACC_MAX_LISTED)
+				utf8_copy(s->listed_ids[s->nlisted++],
+				    sizeof(s->listed_ids[0]), d->steam_id);
 			d->driver_category = (uint8_t)json_obj_get_int(
 			    dnode, "driverCategory", 0);
 			d->nationality = (uint16_t)json_obj_get_int(
