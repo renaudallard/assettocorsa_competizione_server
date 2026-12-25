@@ -3008,6 +3008,19 @@ post_slot_assignment:
 			if (team != NULL)
 				utf8_copy(car->team_name,
 				    sizeof(car->team_name), team);
+		} else if (!s->force_entry_list &&
+		    (car->race_number < 1 || car->race_number > 999)) {
+			/*
+			 * A listed driver whose entry names no number
+			 * (raceNumber -1, the default) takes the reconnect
+			 * path above on their first join, which kept the -1
+			 * and put the car on the grid as #65535. Without
+			 * forceEntryList the driver's own number is theirs,
+			 * allocated as for any join; a number given before
+			 * survives a reconnect.
+			 */
+			car->race_number = server_alloc_race_number(s,
+			    c->car_id, (int)rnum);
 		}
 		/*
 		 * The car is the one the client drives, on a fresh join
