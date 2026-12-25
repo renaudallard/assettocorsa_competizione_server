@@ -947,7 +947,8 @@ h_chat(struct Server *s, struct Conn *c,
 		    idx < ACC_MAX_DRIVERS_PER_CAR)
 			chat_sender_name(&car->drivers[idx], sender,
 			    sizeof(sender));
-	}
+	} else if (c->is_spectator)
+		chat_sender_name(&c->spec_driver, sender, sizeof(sender));
 	log_info("CHAT %s: %s", sender, chat_log_text(text));
 	/* accweb regex: ^CHAT (.*?): (.*)$  -- stdout plain form */
 	log_kunos("CHAT %s: %s", sender, chat_log_text(text));

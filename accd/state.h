@@ -776,6 +776,8 @@ struct Conn {
 	uint64_t	last_admin_attempt_ms;	/* /admin rate limit anchor */
 	uint64_t	last_report_ms;		/* per-connection report cooldown */
 	int		is_spectator;
+	struct DriverInfo spec_driver;	/* a spectator's handshake names,
+					 * its chat lines' sender */
 	int		hellbanned;	/* /hellban: drop inbound, skip in
 					 * broadcasts.  Per-session only. */
 	uint8_t		netcar_delta_mode;	/* &delta: netcar latency
