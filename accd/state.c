@@ -608,6 +608,14 @@ conn_drop(struct Server *s, struct Conn *c)
 		for (j = 0; j < ACC_MAX_CARS; j++)
 			if (s->cars[j].used)
 				n++;
+		/*
+		 * The exe tells the console how many are left after a
+		 * leave as well as after a join ("Alive cars: N", then
+		 * "N client(s) online"); a log reader counting drivers by
+		 * the second line otherwise keeps the last join's number.
+		 */
+		log_kunos("Alive cars: %d", n);
+		log_kunos("%d client(s) online", n);
 		lobby_notify_drivers_changed(&s->lobby, (uint8_t)n);
 	}
 }
