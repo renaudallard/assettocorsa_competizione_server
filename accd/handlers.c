@@ -2703,6 +2703,7 @@ h_udp_car_update(struct Server *s, struct Conn *c,
 	}
 	c->last_udp_client_ts = client_ts_ms;
 	c->last_udp_server_ms = (uint32_t)mono_ms();
+	relay_clock_note(c, client_ts_ms, mono_ms());
 
 	/* Three Vector3 blocks (3 * 12 = 36 bytes). */
 	for (i = 0; i < 3; i++)

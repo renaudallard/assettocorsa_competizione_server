@@ -602,6 +602,7 @@ dispatch_udp(struct Server *s, const struct sockaddr_in *peer,
 		    (pc->avg_rtt_ms / 2 + pong_client_ts));
 		pc->last_udp_client_ts = pong_client_ts;
 		pc->last_udp_server_ms = now_ms;
+		relay_clock_note(pc, pong_client_ts, mono_ms());
 		/*
 		 * Session-relative average-RTT offset (the exe I_avg in the
 		 * session frame, recomputed every pong): the slew target for

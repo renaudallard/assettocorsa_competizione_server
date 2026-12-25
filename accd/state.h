@@ -99,6 +99,7 @@ mono_ms(void)
  */
 #define ACC_DEFAULT_AMBIENT_C	22
 #define ACC_MAX_NAME_LEN	64
+#define RELAY_OFF_SLOTS		5	/* seconds, relay_clock.c */
 #define ACC_TRACK_NAME_LEN	48
 #define ACC_MAX_SESSIONS	16
 #define ACC_MAX_PENALTIES	32
@@ -883,6 +884,9 @@ struct Conn {
 						 * at ~18 Hz so the pivot is never
 						 * more than ~55 ms stale). */
 	uint32_t	last_udp_server_ms;
+	/* relay_clock.c: per second, the smallest arrival - client_ts. */
+	int64_t		relay_off_min[RELAY_OFF_SLOTS];
+	uint64_t	relay_off_sec[RELAY_OFF_SLOTS];
 	uint64_t	last_keepalive_ms;	/* mono_ms of last 0x14 sent to
 						 * this conn; 0 = never.  Exe
 						 * FUN_140041e80 uses a per-conn
@@ -1319,6 +1323,11 @@ int	server_is_public(const struct Server *s);
 int	track_known(const char *track);
 void	track_random_pick(struct Server *s);
 int64_t	conn_clock_offset(const struct Server *s, const struct Conn *c);
+
+/* relay_clock.c: a relayed timestamp in the receiver's clock. */
+void	relay_clock_note(struct Conn *c, uint32_t client_ts, uint64_t now_ms);
+int32_t	relay_clock_delta(const struct Conn *sender, const struct Conn *peer,
+	    uint64_t now_ms);
 
 /* Allocate a new Conn for an accepted fd.  Returns NULL on full. */
 struct Conn *
