@@ -214,6 +214,7 @@ UNITTESTS =	tests/test_bop \
 		tests/test_race_start \
 		tests/test_quali_overtime \
 		tests/test_relay_clock \
+		tests/test_relay_events \
 		tests/test_results_dump \
 		tests/test_results_file \
 		tests/test_standings \
@@ -286,6 +287,9 @@ tests/test_quali_overtime: tests/test_quali_overtime.c ${TESTOBJS}
 tests/test_relay_clock: tests/test_relay_clock.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
+tests/test_relay_events: tests/test_relay_events.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
 tests/test_results_dump: tests/test_results_dump.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
@@ -332,6 +336,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_race_start
 	tests/test_quali_overtime
 	tests/test_relay_clock
+	tests/test_relay_events
 	tests/test_results_dump
 	tests/test_results_file
 	tests/test_standings

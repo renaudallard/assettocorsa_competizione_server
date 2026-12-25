@@ -259,30 +259,6 @@ find_conn_by_peer(struct Server *s, const struct sockaddr_in *peer)
 	return NULL;
 }
 
-/*
- * The relay-timestamp projection offset for conn c, selected by
- * latencyStrategy, mirroring the exe projector FUN_140042030:
- *   Mode A (latency_mode != 0): the min-RTT session base
- *     session_clock_offset_ms (D_base; the field-proven path).
- *   Mode B (latency_mode == 0, the EXE DEFAULT): the slewed
- *     average-RTT offset i_fb_ms (I_fb).
- * The exe also folds a per-conn drift integrator (D_drift) into Mode A
- * (FUN_140042030: (int)(D_base + D_drift) + raw_ts).  D_drift is
- * accumulated per-0x1e and reset on each new best-RTT pong.  Used by
- * every relay-ts site (0x19/0x1b/0x3a/0x3b/0x3c) and the 0x4f force=1
- * double.
- */
-int64_t
-conn_clock_offset(const struct Server *s, const struct Conn *c)
-{
-	if (s->latency_mode != 0)
-		return c->session_clock_offset_ms +
-		    (int64_t)c->drift_ms;	/* Mode A: D_base + D_drift */
-	if (!c->i_fb_valid)
-		return c->session_clock_offset_ms;	/* pre-first-pong */
-	return c->i_fb_ms;				/* Mode B (default) */
-}
-
 void
 dispatch_udp(struct Server *s, const struct sockaddr_in *peer,
     const unsigned char *buf, size_t len)
@@ -524,21 +500,9 @@ dispatch_udp(struct Server *s, const struct sockaddr_in *peer,
 		 * mirroring the exe's sign-bit "seen" sentinel.
 		 */
 		if (new_min && (int32_t)rtt >= 0) {
-			/*
-			 * clock_base_ms is the same estimate in the plain
-			 * monotonic frame; session_clock_offset_ms is it
-			 * shifted into the current phase.  Keep the base
-			 * too: consumers that outlive a phase boundary
-			 * (the S/F crossing time) cannot use the shifted
-			 * form, because phase_started_ms moves under them
-			 * and nothing re-latches the offset until the
-			 * connection posts a new minimum RTT.
-			 */
 			pc->clock_base_ms = (int64_t)mono_ms() -
 			    (int64_t)(rtt / 2) -
 			    (int64_t)pong_client_ts;
-			pc->session_clock_offset_ms = pc->clock_base_ms -
-			    (int64_t)s->session.phase_started_ms;
 			pc->best_rtt_ms = rtt;
 			pc->session_clock_seen = 1;
 		}
@@ -596,35 +560,13 @@ dispatch_udp(struct Server *s, const struct sockaddr_in *peer,
 		/*
 		 * Averaged-rtt/2 clock offset - the exe's FUN_1400420e0:82
 		 * stat field (param_1[0x2802a]).  Stat/CSV only, no wire
-		 * consumer (the relays use session_clock_offset_ms above).
+		 * consumer (the relays use relay_clock_delta).
 		 */
 		pc->clock_offset_ms = (int32_t)(now_ms -
 		    (pc->avg_rtt_ms / 2 + pong_client_ts));
 		pc->last_udp_client_ts = pong_client_ts;
 		pc->last_udp_server_ms = now_ms;
 		relay_clock_note(pc, pong_client_ts, mono_ms());
-		/*
-		 * Session-relative average-RTT offset (the exe I_avg in the
-		 * session frame, recomputed every pong): the slew target for
-		 * the Mode-B relay-ts offset i_fb_ms.  clock_offset_ms above
-		 * is the boot-relative twin and is stat-only, so the session
-		 * frame is computed separately here.  Seed i_fb on the first
-		 * pong so the default Mode-B projection has a valid offset
-		 * before the first slew tick.
-		 */
-		{
-			uint64_t session_now =
-			    mono_ms() - s->session.phase_started_ms;
-
-			pc->session_avg_offset_ms = (int64_t)session_now -
-			    (int64_t)(pc->avg_rtt_ms / 2) -
-			    (int64_t)pong_client_ts;
-			if (!pc->i_fb_valid) {
-				pc->i_fb_ms = pc->session_avg_offset_ms;
-				pc->i_fb_valid = 1;
-			}
-		}
-
 		/*
 		 * Send a fresh 0x28 with the now-correct client time base
 		 * on the first pong AND on any later new-minimum-RTT pong.
