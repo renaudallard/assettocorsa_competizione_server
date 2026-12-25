@@ -432,6 +432,18 @@ session_reset(struct Server *s, uint8_t session_index)
 		else if (st == 10) sname = "RACE";
 		log_info("session %u: waiting for drivers (%s)",
 		    (unsigned)session_index, sname);
+		/*
+		 * The exe names the session it waits in on the console
+		 * from the start, before anyone joins ("Detected
+		 * sessionPhase <waiting for drivers> -> <waiting for
+		 * drivers> (Qualifying)"): a tool reading it knows the
+		 * session a first driver joins, not only once the phase
+		 * moves on after the join.
+		 */
+		log_kunos("Detected sessionPhase <%s> -> <%s> (%s)",
+		    session_phase_kname(PHASE_WAITING),
+		    session_phase_kname(PHASE_WAITING),
+		    session_type_kname(st));
 	}
 }
 
