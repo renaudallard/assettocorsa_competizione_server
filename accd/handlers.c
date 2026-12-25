@@ -237,6 +237,24 @@ lap_open(const struct CarRaceState *race)
 }
 
 /*
+ * A client clock time on the server's clock, in ms since accd started: the
+ * timestampMS of the console's Lap lines.  The exe prints its own clock
+ * there, so scrapers compare the times of two cars; a client's raw clock
+ * counts from when that driver joined and puts them minutes apart.  Never
+ * later than now.
+ */
+static int64_t
+server_clock_ms(const struct Server *s, const struct Conn *c, int32_t t)
+{
+	int64_t now = (int64_t)(mono_ms() - s->started_ms);
+	int64_t adj = (int64_t)t + c->clock_base_ms - (int64_t)s->started_ms;
+
+	if (adj < 0)
+		return 0;
+	return adj > now ? now : adj;
+}
+
+/*
  * True wire format (12 bytes):
  *   u8 msg_id + i32 sector_time_ms + u8 sector_index +
  *   i32 clock_ms + u16 car_field
@@ -360,18 +378,20 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 				kunos_time(t[si], sizeof(t[si]), race->sector_ms[si]);
 			if (sector_index == 0)
 				log_kunos("Lap  carId %d, driverId %u, lapTime "
-				    "35791:23:647, timestampMS %d.000000, flags: %u, "
+				    "35791:23:647, timestampMS %lld.000000, flags: %u, "
 				    "S1 %s, fuel 0.000000",
 				    s->cars[c->car_id].car_id,
 				    (unsigned)s->cars[c->car_id].current_driver_index,
-				    (int)clock_ms, (unsigned)car_field, t[0]);
+				    (long long)server_clock_ms(s, c, clock_ms),
+				    (unsigned)car_field, t[0]);
 			else
 				log_kunos("Lap  carId %d, driverId %u, lapTime "
-				    "35791:23:647, timestampMS %d.000000, flags: %u, "
+				    "35791:23:647, timestampMS %lld.000000, flags: %u, "
 				    "S1 %s, S2 %s, fuel 0.000000",
 				    s->cars[c->car_id].car_id,
 				    (unsigned)s->cars[c->car_id].current_driver_index,
-				    (int)clock_ms, (unsigned)car_field, t[0], t[1]);
+				    (long long)server_clock_ms(s, c, clock_ms),
+				    (unsigned)car_field, t[0], t[1]);
 		}
 	}
 	/* Append to the arrival-ordered per-lap split buffer (exe car+0x1d0
@@ -832,13 +852,13 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 				    sizeof(tail) - strlen(tail) - 1);
 
 			log_kunos("Lap carId %d, driverId %u, "
-			    "lapTime %s, timestampMS %d.000000, "
+			    "lapTime %s, timestampMS %lld.000000, "
 			    "flags: %u, S1 %s, S2 %s, S3 %s, "
 			    "fuel 0.000000%s",
 			    s->cars[c->car_id].car_id,
 			    (unsigned)didx,
 			    kunos_time(tl, sizeof(tl), lm),
-			    (int)lap_time,
+			    (long long)server_clock_ms(s, c, lap_time),
 			    (unsigned)cf,
 			    kunos_time(t1, sizeof(t1), s1),
 			    kunos_time(t2, sizeof(t2), s2),

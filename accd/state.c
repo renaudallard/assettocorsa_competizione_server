@@ -370,6 +370,7 @@ server_init(struct Server *s)
 	 * mono_ms - 0 >= 81000 is trivially true at boot).
 	 */
 	s->ratings_last_emit_ms = mono_ms();
+	s->started_ms = mono_ms();
 }
 
 void
