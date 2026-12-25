@@ -205,6 +205,7 @@ UNITTESTS =	tests/test_bop \
 		tests/test_open_lap \
 		tests/test_penalty_finish \
 		tests/test_penalty_ladder \
+		tests/test_lobby_session \
 		tests/test_penalty_queue \
 		tests/test_public_server \
 		tests/test_race_finish \
@@ -260,6 +261,9 @@ tests/test_penalty_finish: tests/test_penalty_finish.c tests/board.h \
 
 tests/test_penalty_ladder: tests/test_penalty_ladder.c tests/board.h \
 		tests/race.h ${TESTOBJS}
+	@${UNITTEST_LINK}
+
+tests/test_lobby_session: tests/test_lobby_session.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
 tests/test_penalty_queue: tests/test_penalty_queue.c ${TESTOBJS}
@@ -319,6 +323,7 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_open_lap
 	tests/test_penalty_finish
 	tests/test_penalty_ladder
+	tests/test_lobby_session
 	tests/test_penalty_queue
 	tests/test_public_server
 	tests/test_race_finish
