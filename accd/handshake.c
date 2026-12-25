@@ -3008,19 +3008,29 @@ post_slot_assignment:
 			if (team != NULL)
 				utf8_copy(car->team_name,
 				    sizeof(car->team_name), team);
-		} else if (!s->force_entry_list &&
-		    (car->race_number < 1 || car->race_number > 999)) {
+		} else if (!s->force_entry_list) {
 			/*
-			 * A listed driver whose entry names no number
-			 * (raceNumber -1, the default) takes the reconnect
-			 * path above on their first join, which kept the -1
-			 * and put the car on the grid as #65535. Without
-			 * forceEntryList the driver's own number is theirs,
+			 * A listed driver takes the reconnect path above on
+			 * their first join, keeping what the entry list put
+			 * in the slot.  Without forceEntryList the driver
+			 * is who they say they are:
+			 *
+			 * An entry naming no number (raceNumber -1, the
+			 * default) kept the -1 and put the car on the grid
+			 * as #65535.  The driver's own number is theirs,
 			 * allocated as for any join; a number given before
 			 * survives a reconnect.
+			 *
+			 * The cup was derived from the entry's
+			 * driverCategory, Bronze (Am) when the entry names
+			 * none, whatever the driver's own.  It is derived
+			 * from the category they joined with, as for any
+			 * join; on a reconnect that is the same as before.
 			 */
-			car->race_number = server_alloc_race_number(s,
-			    c->car_id, (int)rnum);
+			if (car->race_number < 1 || car->race_number > 999)
+				car->race_number = server_alloc_race_number(s,
+				    c->car_id, (int)rnum);
+			car->cup_category = cup_from_driver_category(cat);
 		}
 		/*
 		 * The car is the one the client drives, on a fresh join
@@ -3111,9 +3121,10 @@ post_slot_assignment:
 		}
 
 		log_info("handshake accepted: fd=%d conn_id=%u car_id=%d "
-		    "race#=%d model=%u",
+		    "race#=%d model=%u cup=%u",
 		    c->fd, (unsigned)c->conn_id, c->car_id,
-		    lcar->race_number, (unsigned)lcar->car_model);
+		    lcar->race_number, (unsigned)lcar->car_model,
+		    (unsigned)lcar->cup_category);
 		log_debug("  driver: \"%s\" \"%s\" [%s] cat=%u steam=%s",
 		    ldrv->first_name, ldrv->last_name,
 		    ldrv->short_name,

@@ -337,6 +337,7 @@ test: ${PROG} ${UNITTESTS}
 	python3 tests/smoke_unauth_per_ip.py
 	python3 tests/smoke_duplicate_handshake.py
 	python3 tests/smoke_listed_number.py
+	python3 tests/smoke_listed_cup.py
 	python3 tests/smoke_kick_rehandshake.py
 	python3 tests/smoke_empty_reset.py
 	python3 tests/smoke_grid_rejoin.py
