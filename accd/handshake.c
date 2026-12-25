@@ -1586,15 +1586,15 @@ write_spawn_def(struct ByteBuf *bb, struct Server *s, int car_slot)
 			 * real-driver client carries through handshake;
 			 * mirroring those defaults gives a synthetic
 			 * driver the same resting rating shape as an exe-
-			 * built one (category '\x52'='R' reserve tag, an
-			 * 0x1f7/0x1f8 rating seed, etc.).  We previously
-			 * zeroed the block, which looks like "rating 0"
-			 * on the client's UI.
+			 * built one ('\x52'='R' tag, an 0x1f7/0x1f8 rating
+			 * seed, etc.).  We previously zeroed the block,
+			 * which looks like "rating 0" on the client's UI.
+			 * The driver category is the u8 at offset 3, as in
+			 * the block a game sends.
 			 */
-			if (wr_u8(bb, dd->driver_category
-			    ? dd->driver_category : 0x52) < 0) return -1;
+			if (wr_u8(bb, 0x52) < 0) return -1;
 			if (wr_u16(bb, dd->nationality) < 0) return -1;
-			if (wr_u8(bb, 0) < 0) return -1;
+			if (wr_u8(bb, dd->driver_category) < 0) return -1;
 			if (wr_u32(bb, 0x1f7u) < 0) return -1;	/* +0xd0 */
 			if (wr_u32(bb, 0x11u) < 0) return -1;	/* +0xd4 */
 			if (wr_u32(bb, 0xf3u) < 0) return -1;	/* +0xd8 */
@@ -2252,14 +2252,17 @@ handshake_handle(struct Server *s, struct Conn *c,
 				(void)rd_str_a(&r, &sname);
 
 			/*
-			 * 41-byte numeric block (FUN_1401180c0): u8, u16
-			 * nationality, u8, 3 x u32, u8, 6 x u32.  accd takes
-			 * driver_category from offset 16.
+			 * 41-byte numeric block (FUN_1401180c0): u8 (0x52
+			 * from every game), u16 nationality, u8 driver
+			 * category, 3 x u32, u8, 6 x u32.  The category is
+			 * the u8 at offset 3: captured joins compared with
+			 * the cups accServer.exe gave the same drivers.
+			 * The u8 at offset 16 is another value.
 			 */
 			if (rd_remaining(&r) >= 41) {
-				(void)rd_skip(&r, 16);
+				(void)rd_skip(&r, 3);
 				(void)rd_u8(&r, &cat);
-				(void)rd_skip(&r, 24);
+				(void)rd_skip(&r, 37);
 			}
 
 			/* steam_id (6th string). */

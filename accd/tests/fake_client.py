@@ -144,20 +144,17 @@ def build_driver_info(
     """Build DriverInfo matching FUN_14011cea0 (the ACC client's
     DriverInfo::writeToPacket): 5 fmt_a + 41 fixed bytes + 1 fmt_a.
     Field layout of the 41-byte block:
-      u8 category  u16 nationality  u8  3*u32  u8  6*u32
-    The server's real-path handshake parser reads cat at byte 16
-    of this block instead of byte 0 — a long-standing server bug
-    that we tolerate (hs_echo preserves the raw bytes for the
-    client's reader which uses the correct offsets)."""
+      u8 0x52  u16 nationality  u8 category  3*u32  u8  6*u32
+    A game sends the driver category at byte 3 (0 Bronze to 3 Platinum)."""
     buf = wstr_a(first)
     buf += wstr_a(second)  # second name
     buf += wstr_a(last)
     buf += wstr_a("")  # aux slot
     buf += wstr_a(short)
     # 41-byte numeric block, FUN_14011cea0 layout
-    blk = bytes([category])  # +0x00 u8 cat
+    blk = bytes([0x52])  # +0x00 u8, the same from every game
     blk += struct.pack("<H", nationality)  # +0x01 u16 nat
-    blk += bytes([0])  # +0x03 u8
+    blk += bytes([category])  # +0x03 u8 category
     blk += struct.pack("<III", 0x1F7, 0x11, 0xF3)  # +0x04 3*u32
     blk += bytes([0])  # +0x10 u8
     blk += struct.pack("<II", 0, 0)  # +0x11 2*u32

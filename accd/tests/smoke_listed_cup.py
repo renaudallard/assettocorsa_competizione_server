@@ -17,7 +17,6 @@ import tempfile
 import time
 
 import smoke_duplicate_handshake
-from fake_client import wstr_a
 from smoke_duplicate_handshake import GT3, Client
 from smoke_handshake import TCP_PORT, fail, write_cfg
 
@@ -31,12 +30,9 @@ build_driver_info = smoke_duplicate_handshake.build_driver_info
 
 
 def platinum_driver_info(**kwargs):
-    """The fake client's DriverInfo, its category Platinum where the
-    server reads it: byte 16 of the 41-byte block before the Steam ID."""
-    buf = bytearray(build_driver_info(**kwargs))
-    block = len(buf) - len(wstr_a(kwargs["steam"])) - 41
-    buf[block + 16] = PLATINUM
-    return bytes(buf)
+    """The fake client's DriverInfo of a Platinum driver, as a game sends
+    it. Byte 16 of its block, another value in a game's, says Bronze."""
+    return build_driver_info(**kwargs, category=PLATINUM)
 
 
 def main():
