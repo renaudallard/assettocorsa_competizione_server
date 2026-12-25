@@ -38,6 +38,9 @@
  * Portable to Linux and OpenBSD.
  */
 
+#ifdef __linux__
+#define _GNU_SOURCE		/* ppoll() */
+#endif
 #define _POSIX_C_SOURCE 200809L
 
 #include <sys/types.h>
@@ -539,7 +542,28 @@ main(int argc, char **argv)
 		 * must not force the hot path.
 		 */
 		idle = (server_used_car_count(&srv) == 0);
+#ifdef __linux__
+		/*
+		 * Linux timers are fine-grained: sleep in ppoll() until
+		 * the next tick is due instead of spinning on
+		 * sched_yield(), so a lobby with drivers no longer holds
+		 * a whole core.
+		 */
+		if (idle)
+			r = poll(pfds, (nfds_t)npfds, 100);
+		else {
+			uint64_t since = mono_us() - last_tick_us;
+			uint64_t wait_us = since >= TICK_INTERVAL_US ?
+			    0 : TICK_INTERVAL_US - since;
+			struct timespec ts;
+
+			ts.tv_sec = 0;
+			ts.tv_nsec = (long)(wait_us * 1000);
+			r = ppoll(pfds, (nfds_t)npfds, &ts, NULL);
+		}
+#else
 		r = poll(pfds, (nfds_t)npfds, idle ? 100 : 0);
+#endif
 		if (r < 0) {
 			if (errno == EINTR)
 				continue;
@@ -702,8 +726,10 @@ main(int argc, char **argv)
 		 * for up to 100 ms and burning CPU here would defeat
 		 * the whole point.
 		 */
+#ifndef __linux__
 		if (!idle)
 			sched_yield();
+#endif
 	}
 
 	log_info("accd shutting down");
