@@ -1586,15 +1586,15 @@ write_spawn_def(struct ByteBuf *bb, struct Server *s, int car_slot)
 			 * real-driver client carries through handshake;
 			 * mirroring those defaults gives a synthetic
 			 * driver the same resting rating shape as an exe-
-			 * built one (category '\x52'='R' reserve tag, an
-			 * 0x1f7/0x1f8 rating seed, etc.).  We previously
-			 * zeroed the block, which looks like "rating 0"
-			 * on the client's UI.
+			 * built one ('\x52'='R' tag, an 0x1f7/0x1f8 rating
+			 * seed, etc.).  We previously zeroed the block,
+			 * which looks like "rating 0" on the client's UI.
+			 * The driver category is the u8 at offset 3, as in
+			 * the block a game sends.
 			 */
-			if (wr_u8(bb, dd->driver_category
-			    ? dd->driver_category : 0x52) < 0) return -1;
+			if (wr_u8(bb, 0x52) < 0) return -1;
 			if (wr_u16(bb, dd->nationality) < 0) return -1;
-			if (wr_u8(bb, 0) < 0) return -1;
+			if (wr_u8(bb, dd->driver_category) < 0) return -1;
 			if (wr_u32(bb, 0x1f7u) < 0) return -1;	/* +0xd0 */
 			if (wr_u32(bb, 0x11u) < 0) return -1;	/* +0xd4 */
 			if (wr_u32(bb, 0xf3u) < 0) return -1;	/* +0xd8 */
@@ -2252,14 +2252,17 @@ handshake_handle(struct Server *s, struct Conn *c,
 				(void)rd_str_a(&r, &sname);
 
 			/*
-			 * 41-byte numeric block (FUN_1401180c0): u8, u16
-			 * nationality, u8, 3 x u32, u8, 6 x u32.  accd takes
-			 * driver_category from offset 16.
+			 * 41-byte numeric block (FUN_1401180c0): u8 (0x52
+			 * from every game), u16 nationality, u8 driver
+			 * category, 3 x u32, u8, 6 x u32.  The category is
+			 * the u8 at offset 3: captured joins compared with
+			 * the cups accServer.exe gave the same drivers.
+			 * The u8 at offset 16 is another value.
 			 */
 			if (rd_remaining(&r) >= 41) {
-				(void)rd_skip(&r, 16);
+				(void)rd_skip(&r, 3);
 				(void)rd_u8(&r, &cat);
-				(void)rd_skip(&r, 24);
+				(void)rd_skip(&r, 37);
 			}
 
 			/* steam_id (6th string). */
@@ -2867,7 +2870,12 @@ handshake_handle(struct Server *s, struct Conn *c,
 			for (ci = 0; ci < ACC_MAX_CARS; ci++)
 				if (s->cars[ci].used)
 					used++;
-			if (used >= server_car_slots(s)) {
+			if (used >= server_car_slots(s) &&
+			    server_is_listed(s, steam_buf)) {
+				log_info("%s is in the entry list: joins "
+				    "past maxCarSlots %d (%d cars)", steam_buf,
+				    server_car_slots(s), used);
+			} else if (used >= server_car_slots(s)) {
 				reason = REJECT_FULL;
 				/*
 				 * Wire parity with exe FUN_140025690:645:
@@ -3003,6 +3011,29 @@ post_slot_assignment:
 			if (team != NULL)
 				utf8_copy(car->team_name,
 				    sizeof(car->team_name), team);
+		} else if (!s->force_entry_list) {
+			/*
+			 * A listed driver takes the reconnect path above on
+			 * their first join, keeping what the entry list put
+			 * in the slot.  Without forceEntryList the driver
+			 * is who they say they are:
+			 *
+			 * An entry naming no number (raceNumber -1, the
+			 * default) kept the -1 and put the car on the grid
+			 * as #65535.  The driver's own number is theirs,
+			 * allocated as for any join; a number given before
+			 * survives a reconnect.
+			 *
+			 * The cup was derived from the entry's
+			 * driverCategory, Bronze (Am) when the entry names
+			 * none, whatever the driver's own.  It is derived
+			 * from the category they joined with, as for any
+			 * join; on a reconnect that is the same as before.
+			 */
+			if (car->race_number < 1 || car->race_number > 999)
+				car->race_number = server_alloc_race_number(s,
+				    c->car_id, (int)rnum);
+			car->cup_category = cup_from_driver_category(cat);
 		}
 		/*
 		 * The car is the one the client drives, on a fresh join
@@ -3093,9 +3124,10 @@ post_slot_assignment:
 		}
 
 		log_info("handshake accepted: fd=%d conn_id=%u car_id=%d "
-		    "race#=%d model=%u",
+		    "race#=%d model=%u cup=%u",
 		    c->fd, (unsigned)c->conn_id, c->car_id,
-		    lcar->race_number, (unsigned)lcar->car_model);
+		    lcar->race_number, (unsigned)lcar->car_model,
+		    (unsigned)lcar->cup_category);
 		log_debug("  driver: \"%s\" \"%s\" [%s] cat=%u steam=%s",
 		    ldrv->first_name, ldrv->last_name,
 		    ldrv->short_name,

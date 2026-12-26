@@ -133,11 +133,11 @@ static void build_driver_info(const char *first, const char *last,
 	bb_fmta(last);
 	bb_fmta("");
 	bb_fmta(shortn);
-	bb_u8(1);
+	bb_u8(0x52);
 	bb_u16(0);
-	bb_u8(0);
+	bb_u8(driver_cat);		/* byte 3 of numeric block = driver_category */
 	bb_u32(0x1f7); bb_u32(0x11); bb_u32(0xf3);
-	bb_u8(driver_cat);		/* byte 16 of numeric block = driver_category */
+	bb_u8(0);
 	bb_u32(0); bb_u32(0);
 	bb_u32(200); bb_u32(0x1f8); bb_u32(0xf3); bb_u32(0x155);
 	bb_fmta(steam);
