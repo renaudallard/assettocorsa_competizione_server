@@ -9,6 +9,7 @@
 
 #include <sys/socket.h>
 
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,7 +47,8 @@ main(void)
 	int sv[2], i, resets = 0, first_state = 0;
 
 	if ((s = calloc(1, sizeof(*s))) == NULL ||
-	    socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0) {
+	    socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0 ||
+	    fcntl(sv[0], F_SETFL, O_NONBLOCK) != 0) {
 		perror("setup");
 		return 1;
 	}
@@ -91,7 +93,18 @@ main(void)
 	c->state = CONN_AUTH;
 	c->car_id = -1;
 	c->is_spectator = 1;
+	/* Rules no weather meets are given up, with one 0x40 for the draws. */
+	s->weather_rules.active = 1;
+	s->weather_rules.temp_min = 90;
+	s->weather_rules.temp_max = -1;
+	s->weather_rules.temp_max_diff = -1;
+	s->weather_rules.rain_min = s->weather_rules.rain_max = -1.0f;
+	s->weather_rules.rain_min_diff = s->weather_rules.rain_max_diff = -1.0f;
+	s->weather_rules.cloud_min = s->weather_rules.cloud_max = -1.0f;
+	s->weather_rules.rain_changes = -1;
+	s->weather_rules.abort_after_ms = 20;
 	session_advance(s);
+	expect(c->state == CONN_AUTH, "the client stays connected", "wrap");
 	expect(s->session.session_index == 0, "back to session 0", "wrap");
 
 	n = recv(sv[1], buf, sizeof(buf), MSG_DONTWAIT);

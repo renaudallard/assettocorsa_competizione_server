@@ -652,8 +652,6 @@ weekend_reset_weather(struct Server *s)
 		weather_redraw(s);
 		s->session.weekend_time_s = 0;
 		(void)weather_step(s);
-		weekend_emit_weather_reset(s);
-
 		if (weather_validate(s))
 			break;
 		if ((int64_t)(mono_ms() - start_ms) >
@@ -663,6 +661,13 @@ weekend_reset_weather(struct Server *s)
 			break;
 		}
 	}
+
+	/*
+	 * The exe sends every draw.  A client keeps the last one, and rules
+	 * that are hard to meet take thousands: that overran the send queue
+	 * and disconnected everyone.
+	 */
+	weekend_emit_weather_reset(s);
 
 	/* Phase 2: advance to the first session + final 0x40. */
 	s->session.weekend_time_s = first_session_time;
@@ -680,11 +685,12 @@ weekend_reset_weather(struct Server *s)
  * The exe re-draws the weekend weather, broadcasts a 0x40 with the
  * forecast evaluated at "friday night" (weekend time 0), validates it
  * against cfg/weatherRules.json (re-drawing and re-broadcasting until
- * the rules pass or abortSimulationsAfterMs elapses), then advances the
- * clock to the first session and broadcasts a second 0x40.  Finally it
- * snapshots cfg/current and redelivers the welcome trailer (0x4b) to
- * every peer.  With no weatherRules.json the loop runs exactly once,
- * giving the friday-night + first-session pair the stock server sends.
+ * the rules pass or abortSimulationsAfterMs elapses; accd broadcasts the
+ * last draw only), then advances the clock to the first session and
+ * broadcasts a second 0x40.  Finally it snapshots cfg/current and
+ * redelivers the welcome trailer (0x4b) to every peer.  With no
+ * weatherRules.json the loop runs exactly once, giving the friday-night +
+ * first-session pair the stock server sends.
  */
 void
 chat_weekend_reset_broadcast(struct Server *s)

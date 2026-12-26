@@ -206,7 +206,7 @@
 - **Weather & in-game clock** — deterministic sin/cos weather with
   seeded cycles; 5-second `0x37` broadcast carrying `weekend_time_s`
   driven by `hourOfDay` × `timeMultiplier`.  A weekend reset
-  (`/resetWeekend` or `/track`) re-draws the forecast and broadcasts
+  (`/resetWeekend`, `/track` or the end of the weekend) re-draws the forecast and broadcasts
   the two-phase `0x40` weekend-reset pair (friday night then first
   session), optionally validated against `weatherRules.json`.
 - **Track grip model** — the `0x37` track-conditions head is the
