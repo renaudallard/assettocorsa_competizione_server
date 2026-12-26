@@ -50,5 +50,6 @@ accd/tests/integration/cfg/*.bak
 # Test run artifacts: pcap captures, logs, cached bytecode, result tables
 accd/tests/integration/*.pcap
 accd/tests/integration/*.log
+accd/tests/__pycache__/
 accd/tests/integration/__pycache__/
 accd/tests/integration/matrix_results.tsv
