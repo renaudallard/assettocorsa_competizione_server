@@ -382,6 +382,7 @@ server_init(struct Server *s)
 	 * mono_ms - 0 >= 81000 is trivially true at boot).
 	 */
 	s->ratings_last_emit_ms = mono_ms();
+	s->started_ms = mono_ms();
 }
 
 void
@@ -620,6 +621,14 @@ conn_drop(struct Server *s, struct Conn *c)
 		for (j = 0; j < ACC_MAX_CARS; j++)
 			if (s->cars[j].used)
 				n++;
+		/*
+		 * The exe tells the console how many are left after a
+		 * leave as well as after a join ("Alive cars: N", then
+		 * "N client(s) online"); a log reader counting drivers by
+		 * the second line otherwise keeps the last join's number.
+		 */
+		log_kunos("Alive cars: %d", n);
+		log_kunos("%d client(s) online", n);
 		lobby_notify_drivers_changed(&s->lobby, (uint8_t)n);
 	}
 }

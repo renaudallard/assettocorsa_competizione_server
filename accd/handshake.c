@@ -2422,6 +2422,23 @@ handshake_handle(struct Server *s, struct Conn *c,
 		/* Spectator exit: ban/kick/full-server passed, skip car slot. */
 		if (c->is_spectator) {
 			c->car_id = -1;
+			/*
+			 * A spectator has no car to name its chat lines by:
+			 * the exe takes the handshake's DriverInfo, so a
+			 * line said from a spectator connection carries the
+			 * name it joined with, not "<anon>".
+			 */
+			utf8_copy(c->spec_driver.first_name,
+			    sizeof(c->spec_driver.first_name),
+			    first != NULL ? first : "");
+			utf8_copy(c->spec_driver.second_name,
+			    sizeof(c->spec_driver.second_name), second_buf);
+			utf8_copy(c->spec_driver.last_name,
+			    sizeof(c->spec_driver.last_name),
+			    last != NULL ? last : "");
+			utf8_copy(c->spec_driver.short_name,
+			    sizeof(c->spec_driver.short_name),
+			    sname != NULL ? sname : "");
 			handshake_close_same_steam(s, c);
 			c->state = CONN_AUTH;
 			c->authenticated_once = 1;

@@ -254,6 +254,24 @@ lap_open(const struct CarRaceState *race)
 }
 
 /*
+ * A client clock time on the server's clock, in ms since accd started: the
+ * timestampMS of the console's Lap lines.  The exe prints its own clock
+ * there, so scrapers compare the times of two cars; a client's raw clock
+ * counts from when that driver joined and puts them minutes apart.  Never
+ * later than now.
+ */
+static int64_t
+server_clock_ms(const struct Server *s, const struct Conn *c, int32_t t)
+{
+	int64_t now = (int64_t)(mono_ms() - s->started_ms);
+	int64_t adj = (int64_t)t + c->clock_base_ms - (int64_t)s->started_ms;
+
+	if (adj < 0)
+		return 0;
+	return adj > now ? now : adj;
+}
+
+/*
  * True wire format (12 bytes):
  *   u8 msg_id + i32 sector_time_ms + u8 sector_index +
  *   i32 clock_ms + u16 car_field
@@ -274,6 +292,21 @@ lap_open(const struct CarRaceState *race)
  * The earlier "exe never relays 0x3a" note in this file was
  * an unverified hypothesis that the pcap evidence contradicts.
  */
+
+/*
+ * A time in accServer.exe's console form, M:SS:mmm, seconds and
+ * milliseconds padded (the exe writes "S1 3:05:542"): log scrapers read
+ * the fields at their width.
+ */
+static const char *
+kunos_time(char *buf, size_t sz, int ms)
+{
+	if (ms < 0)
+		ms = 0;
+	snprintf(buf, sz, "%d:%02d:%03d", ms / 60000, (ms / 1000) % 60,
+	    ms % 1000);
+	return buf;
+}
 
 int
 h_sector_split_bulk(struct Server *s, struct Conn *c,
@@ -349,6 +382,34 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 		 */
 		note_split(s, c, race, clock_ms,
 		    sector_index == nsplits ? nsplits + 1 : nsplits);
+		/*
+		 * The exe's console line for a split inside the lap: "Lap  carId"
+		 * (two spaces), no lap time yet (INT32_MAX as M:S:mmm), the splits so
+		 * far.  Log scrapers take a car's sector times from it.
+		 */
+		if (sector_index < 2) {
+			char t[3][16];
+			int si;
+
+			for (si = 0; si <= sector_index; si++)
+				kunos_time(t[si], sizeof(t[si]), race->sector_ms[si]);
+			if (sector_index == 0)
+				log_kunos("Lap  carId %d, driverId %u, lapTime "
+				    "35791:23:647, timestampMS %lld.000000, flags: %u, "
+				    "S1 %s, fuel 0.000000",
+				    s->cars[c->car_id].car_id,
+				    (unsigned)s->cars[c->car_id].current_driver_index,
+				    (long long)server_clock_ms(s, c, clock_ms),
+				    (unsigned)car_field, t[0]);
+			else
+				log_kunos("Lap  carId %d, driverId %u, lapTime "
+				    "35791:23:647, timestampMS %lld.000000, flags: %u, "
+				    "S1 %s, S2 %s, fuel 0.000000",
+				    s->cars[c->car_id].car_id,
+				    (unsigned)s->cars[c->car_id].current_driver_index,
+				    (long long)server_clock_ms(s, c, clock_ms),
+				    (unsigned)car_field, t[0], t[1]);
+		}
 	}
 	/* Append to the arrival-ordered per-lap split buffer (exe car+0x1d0
 	 * vector) for the 0x3a relay below. */
@@ -776,7 +837,7 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			int s3 = race->last_lap_splits_ms[2] < 0
 			    ? 0 : race->last_lap_splits_ms[2];
 			uint8_t didx = s->cars[c->car_id].current_driver_index;
-			char tail[64];
+			char tail[64], tl[16], t1[16], t2[16], t3[16];
 
 			tail[0] = '\0';
 			if (has_cut)
@@ -793,18 +854,17 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 				    sizeof(tail) - strlen(tail) - 1);
 
 			log_kunos("Lap carId %d, driverId %u, "
-			    "lapTime %d:%d:%d, timestampMS %d.000000, "
-			    "flags: %u, "
-			    "S1 %d:%d:%d, S2 %d:%d:%d, S3 %d:%d:%d, "
+			    "lapTime %s, timestampMS %lld.000000, "
+			    "flags: %u, S1 %s, S2 %s, S3 %s, "
 			    "fuel 0.000000%s",
 			    s->cars[c->car_id].car_id,
 			    (unsigned)didx,
-			    lm / 60000, (lm / 1000) % 60, lm % 1000,
-			    (int)lap_time,
+			    kunos_time(tl, sizeof(tl), lm),
+			    (long long)server_clock_ms(s, c, lap_time),
 			    (unsigned)cf,
-			    s1 / 60000, (s1 / 1000) % 60, s1 % 1000,
-			    s2 / 60000, (s2 / 1000) % 60, s2 % 1000,
-			    s3 / 60000, (s3 / 1000) % 60, s3 % 1000,
+			    kunos_time(t1, sizeof(t1), s1),
+			    kunos_time(t2, sizeof(t2), s2),
+			    kunos_time(t3, sizeof(t3), s3),
 			    tail);
 		}
 
@@ -934,7 +994,8 @@ h_chat(struct Server *s, struct Conn *c,
 		    idx < ACC_MAX_DRIVERS_PER_CAR)
 			chat_sender_name(&car->drivers[idx], sender,
 			    sizeof(sender));
-	}
+	} else if (c->is_spectator)
+		chat_sender_name(&c->spec_driver, sender, sizeof(sender));
 	log_info("CHAT %s: %s", sender, chat_log_text(text));
 	/* accweb regex: ^CHAT (.*?): (.*)$  -- stdout plain form */
 	log_kunos("CHAT %s: %s", sender, chat_log_text(text));

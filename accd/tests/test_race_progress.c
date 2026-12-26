@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "handlers.h"
 #include "handshake.h"
@@ -327,9 +328,79 @@ check_results_record(void)
 	free(s);
 }
 
+/*
+ * Two drivers cross 700 ms apart; one joined 40 minutes before the other, so
+ * their own clocks are 40 minutes apart.  The console's timestampMS must have
+ * them 700 ms apart, for a split and for a lap.
+ */
+static void
+check_console_clock(void)
+{
+	struct Server *s = setup();
+	struct Conn c;
+	struct ByteBuf b;
+	FILE *f = tmpfile();
+	char line[512];
+	long long at[4] = { -1, -1, -1, -1 };
+	int64_t now = (int64_t)mono_ms();
+	int out, i, n = 0;
+
+	if (f == NULL)
+		exit(2);
+	s->started_ms = (uint64_t)(now - 3600000);
+	fflush(stdout);
+	out = dup(STDOUT_FILENO);
+	dup2(fileno(f), STDOUT_FILENO);
+	for (i = 0; i < 4; i++) {
+		int car = i % 2;
+		int32_t clock = car == 0 ? 2700000 : 300700;
+
+		memset(&c, 0, sizeof(c));
+		c.car_id = car;
+		c.conn_id = (uint16_t)car;
+		c.state = CONN_AUTH;
+		c.clock_base_ms = now - 10000 - (car == 0 ? 2700000 : 300000);
+		bb_init(&b);
+		wr_u8(&b, i < 2 ? 0x20 : 0x21);
+		wr_i32(&b, 30000);
+		if (i < 2)
+			wr_u8(&b, 0);
+		wr_i32(&b, clock);
+		if (i >= 2)
+			wr_u8(&b, 0);
+		wr_u16(&b, 0);
+		if (i >= 2)
+			wr_u8(&b, 0);
+		if (i < 2)
+			h_sector_split_bulk(s, &c, b.data, b.wpos);
+		else
+			h_sector_split_single(s, &c, b.data, b.wpos);
+		bb_free(&b);
+	}
+	fflush(stdout);
+	dup2(out, STDOUT_FILENO);
+	close(out);
+	rewind(f);
+	while (n < 4 && fgets(line, sizeof(line), f) != NULL) {
+		char *p = strstr(line, "timestampMS ");
+
+		if (p != NULL)
+			at[n++] = atoll(p + strlen("timestampMS "));
+	}
+	fclose(f);
+	expect(n == 4, "a crossing has no console line");
+	expect(at[0] == 3590000, "a split is not timed on the server's clock");
+	expect(at[1] - at[0] == 700, "splits of two drivers are not on one clock");
+	expect(at[2] == 3590000 && at[3] - at[2] == 700,
+	    "laps of two drivers are not on one clock");
+	server_free(s);
+	free(s);
+}
+
 int
 main(void)
 {
+	check_console_clock();
 	check_live_order();
 	check_boundaries();
 	check_before_green();
