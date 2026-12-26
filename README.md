@@ -135,7 +135,7 @@
   Overtime ends at the latest `sessionOverTimeSeconds` after 0:00, or
   after the leader's finish in a race, and `postRaceSeconds` /
   `postQualySeconds` always run in full afterwards, however overtime
-  ended.
+  ended.  They also run after `/next`, and a second `/next` skips them.
 - **Position-based race start** — the green flag fires when the
   leader's normalised track position crosses a randomised trigger
   inside the configured green range, with no time fallback.
@@ -199,9 +199,10 @@
   (~333 Hz, matching `CreateTimerQueueTimer(Period=3)` in the
   exe's `main`) as `0x1e` (or `0x39` count=1 under `/mp` legacy
   netcode), mirroring FUN_14001a170 / FUN_14001a6a0 in
-  accServer.exe.  Per-peer timestamp adjustment uses the sender's
-  and receiver's last-seen UDP client-timestamps so the relayed
-  clock delta is fresh to within one tick.
+  accServer.exe.  The timestamps of relayed car updates, laps, splits,
+  cuts, contacts and stint resets are converted from the sender's game
+  clock to the receiver's.  Each clock is taken from the fastest UDP
+  packet of the last 5 s and half the best round trip.
 - **Weather & in-game clock** — deterministic sin/cos weather with
   seeded cycles; 5-second `0x37` broadcast carrying `weekend_time_s`
   driven by `hourOfDay` × `timeMultiplier`.  A weekend reset
@@ -290,7 +291,8 @@
   the Kunos lobby backend so the server is listed in the in-game
   server browser.  Set `0` for direct-IP-only private servers.
 - **Entry list** — `entrylist.json` populates slots; with
-  `forceEntryList: 1`, only listed Steam IDs are accepted.
+  `forceEntryList: 1`, only listed Steam IDs are accepted.  With
+  `forceEntryList: 0`, listed drivers can join past `maxCarSlots`.
 - **BoP** — `bop.json` lines for the event track and the car model are
   added to the entry list ballast/restrictor each time a car joins;
   `/ballast` and `/restrictor` send `0x53` to the affected car.  The
@@ -309,7 +311,9 @@
   blocks in `poll()` for up to 100 ms per iteration, so the
   daemon sits near 0 % CPU until the first driver joins and
   the 333 Hz tick resumes.  Carless spectators and monitor
-  connections do not force the busy-wait.
+  connections do not start it.
+- **Low CPU with drivers on Linux** — the loop sleeps between two
+  ticks.  Other systems keep a core busy while a driver is on.
 
 ### Known limitations
 
@@ -320,8 +324,9 @@
   from the exe's concurrency model but emitting on the same
   wall-clock schedule.  With no driver in a car the loop
   blocks in `poll()` for up to 100 ms so the daemon idles near
-  0 % CPU; the 333 Hz busy-wait resumes the instant the first
-  driver joins.
+  0 % CPU; the 333 Hz tick resumes the instant the first driver
+  joins.  It is a busy-wait except on Linux, where the loop sleeps in
+  `ppoll()` until the next tick.
 - `isCPServer` + `competitionRatingMin/Max` gate joins: a CP server
   accepts connections only during Free Practice and rejects a player
   whose wire-declared competition rating falls outside the window.  The
@@ -407,8 +412,8 @@ See `accd(1)` for the full reference.
 ### Configuration files
 
 `accd` expects a `cfg/` directory containing JSON files.  Each file
-may be UTF-16 LE with a BOM (the format `accServer.exe` writes) or
-plain UTF-8 — detection is automatic.
+may be UTF-16 LE (the format `accServer.exe` writes), with or without
+a BOM, or plain UTF-8 — detection is automatic.
 
 ```sh
 ./accd                           # uses ./cfg/
@@ -485,7 +490,7 @@ advertised slot count stays at `maxCarSlots`.
 | `isPrepPhaseLocked` | `0` | `1` freezes the preparation phase; returning drivers still pass (same knob as the `/lockprep` admin command). |
 | `shortFormationLap` | `1` | `1` = short formation lap, `0` = full formation lap.  As on the stock server, a public server always uses `1`. |
 | `writeLatencyFileDumps` | `0` | `1` writes `results/latency_<timestamp>_<P|Q|R>.csv` — per-keepalive row per authenticated conn with `mono_ms,conn_id,steam_id,avg_rtt_ms,clock_offset_ms`.  Rotates at each session boundary. |
-| `latencyStrategy` | `0` | Relay-timestamp projection mode: `0` = slewed average-RTT (Mode B, the dedicated-server default), non-zero = min-RTT (Mode A).  Runtime-togglable via `/latencymode`. |
+| `latencyStrategy` | `0` | Which ping the server sends to the clients and uses to refresh the session state: `0` = average round trip (Mode B, the dedicated-server default), non-zero = lowest round trip with clock drift (Mode A).  Relayed timestamps do not depend on it.  Runtime-togglable via `/latencymode`. |
 | `doDriverSwapBroadcast` | `1` | `0` suppresses the 0x47 driver-swap-state fan-out; swap progress stays on the swapping car. |
 | `ignorePrematureDisconnects` | `0` | `0` force-drops an authenticated client that goes UDP-silent for over 5s; `1` tolerates the silence (no force-drop). |
 | `dumpLeaderboards` | `0` | `1` writes the session results to `results/` when a session completes, and for the abandoned session when the last client leaves.  A race that never reached its green flag is skipped, as on the stock server. |
@@ -552,6 +557,12 @@ Pre-assigns car entries with driver info, ballast, restrictor, and
 grid positions.  If absent, the server accepts any client into the
 first available slot.  With `forceEntryList: 1`, only Steam IDs in
 the entry list are accepted.
+
+With `forceEntryList: 0`, a listed driver can still join when
+`maxCarSlots` is reached, as long as the track has a free pit box.  An
+entry without a `raceNumber` leaves the driver the number they chose.
+The cup comes from the driver's own category, or from `driverCategory`
+when the entry has `overrideDriverInfo: 1`.
 
 </details>
 
@@ -952,7 +963,7 @@ interoperability of an independently created program.
 ├── VERSION                  Version number (triggers releases).
 ├── notebook-b/
 │   └── NOTEBOOK_B.md        The public clean-room protocol spec.
-├── accd/                    The C implementation (29 modules).
+├── accd/                    The C implementation (30 modules).
 │   ├── main.c               Poll loop + signal handling + lifecycle.
 │   ├── bans.{c,h}           Persistent kick / ban list.
 │   ├── bcast.{c,h}          Broadcast helpers (TCP + UDP relay).
@@ -976,6 +987,7 @@ interoperability of an independently created program.
 │   ├── prim.{c,h}           Primitive readers / writers + strings.
 │   ├── probe.c              Standalone protocol probe tool.
 │   ├── ratings.{c,h}        Persistent SA/TR rating ledger.
+│   ├── relay_clock.c        Relayed timestamps on the receiver's clock.
 │   ├── results.{c,h}        Session results JSON writer.
 │   ├── sandbox.{c,h}        pledge/unveil (OpenBSD), seccomp/Landlock (Linux).
 │   ├── session.{c,h}        Session phase machine + standings sort.

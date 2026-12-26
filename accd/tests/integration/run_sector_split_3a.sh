@@ -10,8 +10,8 @@
 # (kunos broadcast pattern uses except-sender for 0x3a).
 #
 # Also pins the clock normalisation: the i32 timestamp in the
-# 0x3a body should be the wire clock_ms shifted by the per-conn
-# session_clock_offset_ms.  We don't know offset exactly from the
+# 0x3a body should be the wire clock_ms on the receiver's clock
+# (relay_clock.c).  We don't know the offset exactly from the
 # test side, but we assert it's BOUNDED by a sane delta from
 # session_now (no raw boot-clock leakage into the field).
 set -e
