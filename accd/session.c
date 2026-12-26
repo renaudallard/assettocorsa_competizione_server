@@ -1779,7 +1779,9 @@ session_advance_now(struct Server *s)
 {
 	if (s->session.ts_valid) {
 		uint64_t now_ms = mono_ms();
-		int over = s->session.phase == PHASE_ADVANCE;
+		/* Without overtime the wait passes in COMPLETED. */
+		int over = s->session.phase == PHASE_COMPLETED ||
+		    s->session.phase == PHASE_ADVANCE;
 		int k;
 
 		s->session.overtime_hold = 0;

@@ -77,6 +77,11 @@ main(void)
 	session_advance_now(s);
 	expect(s->session.advance_at_ms == 0,
 	    "a second /next ends the wait", "race");
+	s->session.phase = PHASE_COMPLETED;
+	s->session.ts[6] = now + 15000;
+	session_advance_now(s);
+	expect(s->session.ts[6] <= mono_ms() && s->session.advance_at_ms == 0,
+	    "/next ends the wait of a race without overtime", "race");
 
 	/* Nothing to write: only what goes to the clients matters here. */
 	s->session.results_written = 1;
