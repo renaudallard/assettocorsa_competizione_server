@@ -401,7 +401,8 @@ check_console_clock(void)
 /*
  * The console lines of a lap, as in the stock server's log: one for each
  * split, a second space from the second on, none for a sector driven
- * again, then the lap.  The flags of the lap come at the end.
+ * again, then the lap.  The flags of the lap come at the end.  A lap
+ * without a time has dashes, and only the splits it made.
  */
 static void
 check_console_lines(void)
@@ -415,9 +416,15 @@ check_console_lines(void)
 		    "S2 0:03:050, S3 1:09:915, fuel 0.000000, hasCut , OutLap \n",
 		"Lap carId 1001, driverId 0, lapTime 1:42:700, S1 0:29:735, "
 		    "S2 0:03:050, S3 1:09:915, fuel 0.000000, hasCut , OutLap \n",
+		"Lap carId 1001, driverId 0, lapTime 35791:23:647, S1 0:30:000, "
+		    "fuel 0.000000, hasCut , OutLap \n",
+		"Lap carId 1001, driverId 0, lapTime -:--:---, S1 0:30:000, "
+		    "fuel 0.000000, hasCut , OutLap \n",
 	};
-	static const struct { uint8_t sector; int32_t ms; } split[] = {
+	/* Sector 3 stands for the line. */
+	static const struct { uint8_t sector; int32_t ms; } msg[] = {
 		{ 0, 33575 }, { 0, 29735 }, { 1, 3050 }, { 2, 69915 },
+		{ 3, 102700 }, { 0, 30000 }, { 3, -1 },
 	};
 	struct Server *s = setup();
 	struct Conn c;
@@ -434,19 +441,21 @@ check_console_lines(void)
 	fflush(stdout);
 	out = dup(STDOUT_FILENO);
 	dup2(fileno(f), STDOUT_FILENO);
-	for (i = 0; i < 5; i++) {
+	for (i = 0; i < 7; i++) {
+		int line = msg[i].sector == 3;
+
 		bb_init(&b);
-		wr_u8(&b, i < 4 ? 0x20 : 0x21);
-		wr_i32(&b, i < 4 ? split[i].ms : 102700);
-		if (i < 4)
-			wr_u8(&b, split[i].sector);
+		wr_u8(&b, line ? 0x21 : 0x20);
+		wr_i32(&b, msg[i].ms);
+		if (!line)
+			wr_u8(&b, msg[i].sector);
 		wr_i32(&b, 0);
-		if (i == 4)
+		if (line)
 			wr_u8(&b, 0);
 		wr_u16(&b, 0x0005);
-		if (i == 4)
+		if (line)
 			wr_u8(&b, 0);
-		if (i < 4)
+		if (!line)
 			h_sector_split_bulk(s, &c, b.data, b.wpos);
 		else
 			h_sector_split_single(s, &c, b.data, b.wpos);
@@ -468,14 +477,14 @@ check_console_lines(void)
 			break;
 		}
 		memmove(from, to, strlen(to) + 1);
-		if (n < 4 && strcmp(line, want[n]) != 0) {
+		if (n < 6 && strcmp(line, want[n]) != 0) {
 			fprintf(stderr, "got  %swant %s", line, want[n]);
 			expect(0, "a Lap line is not the stock server's");
 		}
 		n++;
 	}
 	fclose(f);
-	expect(n == 4, "not one Lap line for each split and the lap");
+	expect(n == 6, "not one Lap line for each split and the lap");
 	server_free(s);
 	free(s);
 }

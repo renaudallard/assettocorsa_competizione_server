@@ -296,15 +296,16 @@ server_clock_ms(const struct Server *s, const struct Conn *c, int32_t t)
 /*
  * A time in accServer.exe's console form, M:SS:mmm, seconds and
  * milliseconds padded (the exe writes "S1 3:05:542"): log scrapers read
- * the fields at their width.
+ * the fields at their width.  Without a time it writes dashes.
  */
 static const char *
 kunos_time(char *buf, size_t sz, int ms)
 {
-	if (ms < 0)
-		ms = 0;
-	snprintf(buf, sz, "%d:%02d:%03d", ms / 60000, (ms / 1000) % 60,
-	    ms % 1000);
+	if (ms < 1)
+		snprintf(buf, sz, "-:--:---");
+	else
+		snprintf(buf, sz, "%d:%02d:%03d", ms / 60000,
+		    (ms / 1000) % 60, ms % 1000);
 	return buf;
 }
 
@@ -603,6 +604,7 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 		 * sectors set" guess like the prior 0x20-only workaround.
 		 */
 		int32_t lap_ms = split_time;
+		int nsplits = race->last_split_id;
 		int has_cut = (car_field & 0x0001) != 0;
 		int is_out_lap = (car_field & 0x0004) != 0;
 		/*
@@ -816,8 +818,8 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 		    (int)lap_time, invalid ? " (INVALID)" : "");
 
 		/* sector_ms[] was reset above, the lap's splits are here. */
-		log_lap(s, c, lap_ms, lap_time, race->last_lap_splits_ms, 3,
-		    car_field);
+		log_lap(s, c, lap_ms, lap_time, race->last_lap_splits_ms,
+		    nsplits, car_field);
 
 		session_recompute_standings(s);
 
