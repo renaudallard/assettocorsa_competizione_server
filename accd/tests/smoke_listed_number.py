@@ -2,7 +2,7 @@
 """
 Smoke test: with forceEntryList 0, a driver listed in entrylist.json
 without a number (raceNumber -1) drives under the number they chose,
-not #65535; a listed number is kept. Invoked from `make test`. Exits 0
+not #65535; a listed number is kept, one past 999 too. Invoked from `make test`. Exits 0
 on success, non-zero on any failure.
 """
 
@@ -19,6 +19,7 @@ from smoke_handshake import TCP_PORT, fail, write_cfg
 
 UNNUMBERED = "S76561199000000201"
 NUMBERED = "S76561199000000202"
+HIGH = "S76561199000000203"
 PASSWORD = "secret"
 
 
@@ -41,6 +42,11 @@ def main():
             {
                 "drivers": [{"playerID": NUMBERED}],
                 "raceNumber": 42,
+                "forcedCarModel": -1,
+            },
+            {
+                "drivers": [{"playerID": HIGH}],
+                "raceNumber": 1005,
                 "forcedCarModel": -1,
             },
         ]
@@ -69,7 +75,7 @@ def main():
             # The number a real client asks for is CarInfo's third u32,
             # where fake_client.build_car_info puts the car model: these
             # drivers ask for #35 (GT3).
-            for steam in [UNNUMBERED, NUMBERED]:
+            for steam in [UNNUMBERED, NUMBERED, HIGH]:
                 cl = Client(steam, GT3, password=PASSWORD)
                 clients.append(cl)
                 cl.car_id()
@@ -90,9 +96,9 @@ def main():
                 for line in f
                 if "Creating new car connection" in line
             ]
-        if numbers != [str(GT3), "42"]:
+        if numbers != [str(GT3), "42", "1005"]:
             fail(
-                f"listed drivers got numbers {numbers}, expected their own {GT3} and the listed 42"
+                f"listed drivers got numbers {numbers}, expected their own {GT3}, then the listed 42 and 1005"
             )
     print("PASS: a listed driver without a number drives under their own")
 

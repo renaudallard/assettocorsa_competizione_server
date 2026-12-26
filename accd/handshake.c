@@ -3072,7 +3072,7 @@ post_slot_assignment:
 			 * default) kept the -1 and put the car on the grid
 			 * as #65535.  The driver's own number is theirs,
 			 * allocated as for any join; a number given before
-			 * survives a reconnect.
+			 * survives a reconnect, one past 999 too.
 			 *
 			 * The cup was derived from the entry's
 			 * driverCategory, Bronze (Am) when the entry names
@@ -3080,7 +3080,7 @@ post_slot_assignment:
 			 * from the category they joined with, as for any
 			 * join; on a reconnect that is the same as before.
 			 */
-			if (car->race_number < 1 || car->race_number > 999)
+			if (car->race_number < 1)
 				car->race_number = server_alloc_race_number(s,
 				    c->car_id, (int)rnum);
 			car->cup_category = cup_from_driver_category(cat);
