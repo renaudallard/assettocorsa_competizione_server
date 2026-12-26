@@ -27,6 +27,7 @@ OBJS =		main.o \
 		penalty.o \
 		prim.o \
 		ratings.o \
+		relay_clock.o \
 		results.o \
 		sandbox.o \
 		session.o \
@@ -171,6 +172,7 @@ pb.o: pb.c io.h pb.h
 penalty.o: penalty.c log.h penalty.h state.h io.h lobby.h msg.h session.h
 prim.o: prim.c prim.h io.h
 ratings.o: ratings.c io.h json.h log.h ratings.h state.h lobby.h msg.h
+relay_clock.o: relay_clock.c state.h io.h lobby.h msg.h
 results.o: results.c io.h log.h penalty.h state.h lobby.h msg.h results.h \
  session.h
 sandbox.o: sandbox.c sandbox.h log.h
@@ -211,6 +213,8 @@ UNITTESTS =	tests/test_bop \
 		tests/test_race_progress \
 		tests/test_race_start \
 		tests/test_quali_overtime \
+		tests/test_relay_clock \
+		tests/test_relay_events \
 		tests/test_results_dump \
 		tests/test_results_file \
 		tests/test_standings \
@@ -280,6 +284,12 @@ tests/test_race_start: tests/test_race_start.c tests/join.h ${TESTOBJS}
 tests/test_quali_overtime: tests/test_quali_overtime.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
+tests/test_relay_clock: tests/test_relay_clock.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
+tests/test_relay_events: tests/test_relay_events.c ${TESTOBJS}
+	@${UNITTEST_LINK}
+
 tests/test_results_dump: tests/test_results_dump.c ${TESTOBJS}
 	@${UNITTEST_LINK}
 
@@ -325,6 +335,8 @@ test: ${PROG} ${UNITTESTS}
 	tests/test_race_progress
 	tests/test_race_start
 	tests/test_quali_overtime
+	tests/test_relay_clock
+	tests/test_relay_events
 	tests/test_results_dump
 	tests/test_results_file
 	tests/test_standings

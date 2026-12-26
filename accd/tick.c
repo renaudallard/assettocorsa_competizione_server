@@ -235,6 +235,7 @@ broadcast_percar_dirty_fast(struct Server *s)
 	struct iovec iovs[ACC_MAX_CARS];
 #endif
 	struct ByteBuf bb;
+	uint64_t now = mono_ms();
 	int i, j, n;
 
 	bb_init(&bb);
@@ -264,20 +265,12 @@ broadcast_percar_dirty_fast(struct Server *s)
 			if (peer->car_id == i)
 				continue;
 			/*
-			 * Per-peer client-timestamp delta.  Same pivot as
-			 * write_session_mgr_state (refreshed on every UDP
-			 * packet, so both endpoints are typically within
-			 * ~55 ms of each other at 18 Hz car updates).
-			 * Before either endpoint has sent any UDP packet
-			 * the pivot is 0, so leave delta at 0 rather than
-			 * emit a huge synthetic offset into the client's
-			 * smoothing filter.
+			 * Per-peer client-timestamp delta (relay_clock.c).
+			 * Before either endpoint has sent any UDP packet it
+			 * is 0 rather than a huge synthetic offset into the
+			 * client's smoothing filter.
 			 */
-			if (sender != NULL &&
-			    sender->last_udp_server_ms != 0 &&
-			    peer->last_udp_server_ms != 0)
-				delta = (int32_t)(sender->last_udp_client_ts -
-				    peer->last_udp_client_ts);
+			delta = relay_clock_delta(sender, peer, now);
 
 			bb_clear(&bb);
 			if (wr_u8(&bb, SRV_PERCAR_FAST_RATE) < 0)
@@ -351,6 +344,7 @@ broadcast_percar_dirty_legacy(struct Server *s)
 	struct Conn *car_sender[ACC_MAX_CARS];
 	int dirty_cars[ACC_MAX_CARS];
 	struct ByteBuf bb;
+	uint64_t now = mono_ms();
 	int i, j, d, ndirty = 0;
 
 	for (i = 0; i < ACC_MAX_CARS; i++) {
@@ -399,14 +393,9 @@ broadcast_percar_dirty_legacy(struct Server *s)
 			for (c = 0; c < count && ok; c++) {
 				int ci = send_list[off + c];
 				struct Conn *snd = car_sender[ci];
-				int32_t delta = 0;
+				int32_t delta;
 
-				if (snd != NULL &&
-				    snd->last_udp_server_ms != 0 &&
-				    peer->last_udp_server_ms != 0)
-					delta = (int32_t)
-					    (snd->last_udp_client_ts -
-					    peer->last_udp_client_ts);
+				delta = relay_clock_delta(snd, peer, now);
 				if (build_percar_body(&bb, &s->cars[ci],
 				    s, delta) < 0)
 					ok = 0;
@@ -1072,7 +1061,6 @@ tick_run(struct Server *s)
 	 * fires on the first tick after startup (matches the prior
 	 * tick-modulo behavior that always fires at tick 0).
 	 */
-	static uint64_t last_ifb_slew_ms = 0;
 	uint64_t *last_leaderboard_ms = &s->session.last_leaderboard_ms;
 	static uint64_t last_weather_ms = 0;
 	/*
@@ -1209,35 +1197,6 @@ tick_run(struct Server *s)
 				    (int)c->clock_offset_ms);
 			}
 			fflush(fp);
-		}
-	}
-
-	/*
-	 * Mode-B relay-ts offset slew (exe FUN_140041e00): every ~50 ms,
-	 * step each conn's i_fb_ms +-3 ms toward its session_avg_offset_ms,
-	 * snapping when within 3 ms or more than 999 ms off.  Only the
-	 * default latency_mode == 0 (Mode B) consumes i_fb_ms, but the slew
-	 * is cheap so it runs regardless of mode.
-	 */
-	if (now_ms - last_ifb_slew_ms >= 50) {
-		int i;
-
-		last_ifb_slew_ms = now_ms;
-		for (i = 0; i < ACC_MAX_CARS; i++) {
-			struct Conn *c = s->conns[i];
-			int64_t diff;
-
-			if (c == NULL || c->state != CONN_AUTH ||
-			    !c->i_fb_valid)
-				continue;
-			diff = c->session_avg_offset_ms - c->i_fb_ms;
-			if (diff > 999 || diff < -999 ||
-			    (diff < 3 && diff > -3))
-				c->i_fb_ms = c->session_avg_offset_ms;
-			else if (diff > 0)
-				c->i_fb_ms += 3;
-			else
-				c->i_fb_ms -= 3;
 		}
 	}
 

@@ -79,6 +79,41 @@ check_car_owner(const struct Server *s, const struct Conn *c,
 	return (s->cars[c->car_id].car_id == wire_car_id) ? 0 : -1;
 }
 
+/*
+ * Send `out`, about something that happened at `ts` on `sender`'s game
+ * clock, to every driver: to the sender too with `back`.  The i32 at
+ * `ts_off` is that moment on the receiver's own clock, the two clocks'
+ * difference being the one cars are relayed with (relay_clock.c).
+ *
+ * The exe does the same: in captures of its races the time in a 0x3b is
+ * within about 0.1 s of the receiving game's clock.
+ */
+static void
+relay_at(struct Server *s, const struct Conn *sender, struct ByteBuf *out,
+    int ts_off, int32_t ts, int back)
+{
+	uint64_t now = mono_ms();
+	int i;
+
+	for (i = 0; i < ACC_MAX_CARS; i++) {
+		struct Conn *peer = s->conns[i];
+		uint32_t at;
+
+		if (peer == NULL || peer->state != CONN_AUTH || peer->is_smpr)
+			continue;
+		if (!back && peer->conn_id == sender->conn_id)
+			continue;
+		at = (uint32_t)ts;
+		if (peer != sender)
+			at -= (uint32_t)relay_clock_delta(sender, peer, now);
+		out->data[ts_off + 0] = (unsigned char)at;
+		out->data[ts_off + 1] = (unsigned char)(at >> 8);
+		out->data[ts_off + 2] = (unsigned char)(at >> 16);
+		out->data[ts_off + 3] = (unsigned char)(at >> 24);
+		(void)bcast_send_one(peer, out->data, out->wpos);
+	}
+}
+
 /* ----- 0x19 SA contact report -> broadcast 0x1b ----------------- */
 /*
  * Despite the legacy ACP_LAP_COMPLETED name (kept in msg.h to avoid
@@ -108,11 +143,7 @@ check_car_owner(const struct Server *s, const struct Conn *c,
  * cvttsd2si for the byte), and the AC2 client receiver 143526030.c
  * reads them back as i32(+4) + u8(+1).  So our i32+u8 relay is
  * wire-width correct.  Two value notes:
- *   - timestamp: the exe normalises it PER RECIPIENT in the fan-out
- *     (FUN_140041fc0 = raw - that conn's session base).  bcast_all
- *     cannot carry a per-recipient value, so we apply the sender's
- *     session_clock_offset_ms to reach the shared server-session frame
- *     (the same simplification our 0x3a/0x3b/0x4f relays use).
+ *   - timestamp: put on each recipient's own clock (relay_at).
  *   - quality: the exe round-trips the byte (i8 -> float byte/10 or
  *     -1.0, then float -> u8 >=0 ? (u8)(val*10) : 0xff), we pass the
  *     raw byte through.  Client-visible identical: both receivers
@@ -135,7 +166,7 @@ h_lap_completed(struct Server *s, struct Conn *c,
 	int32_t timestamp;
 	uint8_t quality;
 	struct ByteBuf out;
-	int i, ts_off;
+	int ts_off;
 
 	rd_init(&r, body, len);
 	if (rd_u8(&r, &msg_id) < 0)
@@ -190,21 +221,7 @@ h_lap_completed(struct Server *s, struct Conn *c,
 	if (wr_i32(&out, 0) < 0 ||	/* placeholder, patched per peer */
 	    wr_u8(&out, quality) < 0)
 		goto out;
-	for (i = 0; i < ACC_MAX_CARS; i++) {
-		struct Conn *peer = s->conns[i];
-		int32_t ts_peer;
-
-		if (peer == NULL || peer->state != CONN_AUTH ||
-		    peer->is_smpr)
-			continue;
-		ts_peer = (int32_t)((int64_t)timestamp +
-		    conn_clock_offset(s, peer));
-		out.data[ts_off + 0] = (uint8_t)ts_peer;
-		out.data[ts_off + 1] = (uint8_t)(ts_peer >> 8);
-		out.data[ts_off + 2] = (uint8_t)(ts_peer >> 16);
-		out.data[ts_off + 3] = (uint8_t)(ts_peer >> 24);
-		(void)bcast_send_one(peer, out.data, out.wpos);
-	}
+	relay_at(s, c, &out, ts_off, timestamp, 1);
 out:
 	bb_free(&out);
 	return 0;
@@ -376,7 +393,7 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 	{
 		struct ByteBuf out;
 		uint8_t n = race->lap_split_n;
-		int ok, si, ts_off, i;
+		int ok, si, ts_off;
 
 		bb_init(&out);
 		ok = wr_u8(&out, SRV_SECTOR_SPLITS_RELAY) == 0 &&
@@ -392,22 +409,7 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 		ok = ok && wr_i32(&out, 0) == 0 &&   /* placeholder, patched per peer */
 		    wr_u16(&out, (uint16_t)race->car_field) == 0;
 		if (ok) {
-			for (i = 0; i < ACC_MAX_CARS; i++) {
-				struct Conn *peer = s->conns[i];
-				int32_t ts_peer;
-				if (peer == NULL || peer->state != CONN_AUTH ||
-				    peer->is_smpr)
-					continue;
-				if (peer->conn_id == c->conn_id)
-					continue;
-				ts_peer = (int32_t)((int64_t)clock_ms +
-				    conn_clock_offset(s, peer));
-				out.data[ts_off + 0] = (uint8_t)ts_peer;
-				out.data[ts_off + 1] = (uint8_t)(ts_peer >> 8);
-				out.data[ts_off + 2] = (uint8_t)(ts_peer >> 16);
-				out.data[ts_off + 3] = (uint8_t)(ts_peer >> 24);
-				(void)bcast_send_one(peer, out.data, out.wpos);
-			}
+			relay_at(s, c, &out, ts_off, clock_ms, 0);
 		}
 		bb_free(&out);
 	}
@@ -693,7 +695,7 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 			 * (FUN_140128a80).  Do the same here: project the raw
 			 * client timestamp with the connection's monotonic
 			 * clock base, then subtract this session's green
-			 * flag.  Folding session_clock_offset_ms in instead
+			 * flag.  Folding an offset tied to the phase in instead
 			 * dated the crossing from whichever phase was current
 			 * when that connection last posted a minimum RTT, so
 			 * the value kept growing across phase and session
@@ -854,7 +856,7 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 	 */
 	{
 		uint32_t split_wire = (uint32_t)split_time;
-		int ts_off, i;
+		int ts_off;
 		bb_init(&out);
 		if (wr_u8(&out, SRV_SECTOR_SPLIT_RELAY) < 0 ||
 		    wr_u16(&out, s->cars[c->car_id].car_id) < 0 ||
@@ -865,22 +867,7 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 		if (wr_i32(&out, 0) < 0 ||   /* placeholder, patched per peer */
 		    wr_u16(&out, car_field) < 0)
 			goto done;
-		for (i = 0; i < ACC_MAX_CARS; i++) {
-			struct Conn *peer = s->conns[i];
-			int32_t ts_peer;
-			if (peer == NULL || peer->state != CONN_AUTH ||
-			    peer->is_smpr)
-				continue;
-			if (peer->conn_id == c->conn_id)
-				continue;
-			ts_peer = (int32_t)((int64_t)lap_time +
-			    conn_clock_offset(s, peer));
-			out.data[ts_off + 0] = (uint8_t)ts_peer;
-			out.data[ts_off + 1] = (uint8_t)(ts_peer >> 8);
-			out.data[ts_off + 2] = (uint8_t)(ts_peer >> 16);
-			out.data[ts_off + 3] = (uint8_t)(ts_peer >> 24);
-			(void)bcast_send_one(peer, out.data, out.wpos);
-		}
+		relay_at(s, c, &out, ts_off, lap_time, 0);
 	}
 done:
 	bb_free(&out);
@@ -1180,7 +1167,7 @@ h_out_of_track(struct Server *s, struct Conn *c,
 	uint8_t msg_id, force;
 	int32_t ts_raw;
 	struct ByteBuf out;
-	int i, ts_off;
+	int ts_off;
 
 	rd_init(&r, body, len);
 	if (rd_u8(&r, &msg_id) < 0 ||
@@ -1279,23 +1266,7 @@ h_out_of_track(struct Server *s, struct Conn *c,
 	ts_off = (int)out.wpos;
 	if (wr_i32(&out, 0) < 0)	/* placeholder, patched per peer */
 		goto out;
-	for (i = 0; i < ACC_MAX_CARS; i++) {
-		struct Conn *peer = s->conns[i];
-		int32_t ts_peer;
-
-		if (peer == NULL || peer->state != CONN_AUTH ||
-		    peer->is_smpr)
-			continue;
-		if (peer->conn_id == c->conn_id)
-			continue;
-		ts_peer = (int32_t)((int64_t)ts_raw +
-		    conn_clock_offset(s, peer));
-		out.data[ts_off + 0] = (uint8_t)ts_peer;
-		out.data[ts_off + 1] = (uint8_t)(ts_peer >> 8);
-		out.data[ts_off + 2] = (uint8_t)(ts_peer >> 16);
-		out.data[ts_off + 3] = (uint8_t)(ts_peer >> 24);
-		(void)bcast_send_one(peer, out.data, out.wpos);
-	}
+	relay_at(s, c, &out, ts_off, ts_raw, 0);
 out:
 	bb_free(&out);
 	return 0;
@@ -2059,14 +2030,9 @@ h_driver_stint_reset(struct Server *s, struct Conn *c,
 	 *   sub=0: 4 bytes  -- u8 id + u16 car_id + u8(0)
 	 *   sub=1: 12 bytes -- u8 id + u16 car_id + u8(1) + 8 B ts
 	 *
-	 * For sub=1 kunos's FUN_140042030 transforms the client ts
-	 * through per-conn session-relative doubles at conn+0x340 /
-	 * +0x310 into a session-relative IEEE-754 double and emits
-	 * the bytes verbatim.  Mirror that here via
-	 * `c->session_clock_offset_ms` (updated on best-RTT pong)
-	 * plus the client's ts so the value stays bounded by
-	 * session_now magnitudes and the receiver sees a sensible
-	 * double when interpreting the trailing 8 bytes.
+	 * The ts is an IEEE-754 double, a time of the sender's game
+	 * clock; each peer gets it on its own clock, as in relay_at
+	 * (captures of the exe: within 0.3 s of the receiver's clock).
 	 */
 	{
 		struct ByteBuf out;
@@ -2082,6 +2048,7 @@ h_driver_stint_reset(struct Server *s, struct Conn *c,
 		if (force) {
 			int i;
 			uint8_t placeholder[8] = {0};
+			uint64_t now = mono_ms();
 			/*
 			 * force=1 carries an 8-byte IEEE-754 double timestamp
 			 * that must be transformed into each receiver's clock
@@ -2102,8 +2069,8 @@ h_driver_stint_reset(struct Server *s, struct Conn *c,
 				    peer->is_smpr ||
 				    peer->conn_id == c->conn_id)
 					continue;
-				ts_adj = ts_d +
-				    (double)conn_clock_offset(s, peer);
+				ts_adj = ts_d - (double)relay_clock_delta(c,
+				    peer, now);
 				memcpy(out.data + ts_off, &ts_adj,
 				    sizeof(ts_adj));
 				(void)bcast_send_one(peer, out.data,
@@ -2703,6 +2670,7 @@ h_udp_car_update(struct Server *s, struct Conn *c,
 	}
 	c->last_udp_client_ts = client_ts_ms;
 	c->last_udp_server_ms = (uint32_t)mono_ms();
+	relay_clock_note(c, client_ts_ms, mono_ms());
 
 	/* Three Vector3 blocks (3 * 12 = 36 bytes). */
 	for (i = 0; i < 3; i++)

@@ -99,6 +99,7 @@ mono_ms(void)
  */
 #define ACC_DEFAULT_AMBIENT_C	22
 #define ACC_MAX_NAME_LEN	64
+#define RELAY_OFF_SLOTS		5	/* seconds, relay_clock.c */
 #define ACC_TRACK_NAME_LEN	48
 #define ACC_MAX_SESSIONS	16
 #define ACC_MAX_PENALTIES	32
@@ -815,37 +816,10 @@ struct Conn {
 						 * FUN_1400420e0 relatches); we keep
 						 * one, seeded like the former and
 						 * refreshed like the latter.
-						 * Unlike session_clock_offset_ms it
-						 * is not tied to phase_started_ms,
+						 * It is not tied to phase_started_ms,
 						 * so a crossing time derived from
 						 * it survives phase and session
 						 * boundaries. */
-	int64_t		session_clock_offset_ms;	/* session-relative clock
-							 * offset: session_now -
-							 * rtt/2 - pong_client_ts.
-							 * Updated on best-RTT
-							 * pong (matches kunos
-							 * FUN_1400420e0:23-37).
-							 * Used by 0x4f force=1
-							 * relay to mirror kunos's
-							 * FUN_140042030 transform
-							 * into a session-relative
-							 * IEEE-754 double.
-							 * This is the exe Mode-A
-							 * base D_base (conn+0xa0310);
-							 * Mode A is latency_mode
-							 * != 0. */
-	int64_t		session_avg_offset_ms;	/* session-relative average-RTT
-						 * offset (exe I_avg): the slew
-						 * target for i_fb_ms.  Recomputed
-						 * every pong. */
-	int64_t		i_fb_ms;		/* Mode-B relay-ts offset (exe
-						 * I_fb conn+0xa00ac): slewed
-						 * +-3 ms / 50 ms toward
-						 * session_avg_offset_ms.  The
-						 * default (latency_mode == 0)
-						 * relay projection uses this. */
-	uint8_t		i_fb_valid;		/* 1 after i_fb seeded (first pong) */
 	uint32_t	best_rtt_ms;		/* lowest pong RTT seen so far */
 	uint32_t	pong_threshold_ms;	/* 0x28 re-emit threshold: reset to
 						 * avg_rtt after each ring update
@@ -883,6 +857,9 @@ struct Conn {
 						 * at ~18 Hz so the pivot is never
 						 * more than ~55 ms stale). */
 	uint32_t	last_udp_server_ms;
+	/* relay_clock.c: per second, the smallest arrival - client_ts. */
+	int64_t		relay_off_min[RELAY_OFF_SLOTS];
+	uint64_t	relay_off_sec[RELAY_OFF_SLOTS];
 	uint64_t	last_keepalive_ms;	/* mono_ms of last 0x14 sent to
 						 * this conn; 0 = never.  Exe
 						 * FUN_140041e80 uses a per-conn
@@ -1318,7 +1295,11 @@ float	track_penalty_factor(const char *track);
 int	server_is_public(const struct Server *s);
 int	track_known(const char *track);
 void	track_random_pick(struct Server *s);
-int64_t	conn_clock_offset(const struct Server *s, const struct Conn *c);
+
+/* relay_clock.c: a relayed timestamp in the receiver's clock. */
+void	relay_clock_note(struct Conn *c, uint32_t client_ts, uint64_t now_ms);
+int32_t	relay_clock_delta(const struct Conn *sender, const struct Conn *peer,
+	    uint64_t now_ms);
 
 /* Allocate a new Conn for an accepted fd.  Returns NULL on full. */
 struct Conn *
