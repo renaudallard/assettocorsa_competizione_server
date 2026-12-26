@@ -274,6 +274,7 @@ session_reset(struct Server *s, uint8_t session_index)
 	}
 	s->session.session_index = session_index;
 	s->session.phase = PHASE_WAITING;
+	lobby_notify_session_changed(&s->lobby);
 	s->session.phase_started_ms = mono_ms();
 	s->session.ts_valid = 0;
 	s->session.weekend_time_s =
@@ -1327,7 +1328,6 @@ session_tick(struct Server *s)
 		log_info("no drivers, resetting to first session");
 		session_dump_abandoned(s);
 		session_reset(s, 0);
-		lobby_notify_session_changed(&s->lobby);
 		return;
 	}
 

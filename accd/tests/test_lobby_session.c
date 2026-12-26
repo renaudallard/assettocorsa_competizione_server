@@ -144,6 +144,12 @@ main(void)
 	expect(n > 256 + 80 && b[n - 80] == 1,
 	    "registration during the race does not name the race");
 
+	/* Everyone leaves: no phase change follows until somebody joins. */
+	l->state = LOBBY_REGISTERED;
+	session_reset(s, 0);
+	lobby_tick(l, s);
+	expect_update(sv[1], 0, 1, 600, "back to an empty qualifying");
+
 	lobby_shutdown(l);
 	close(sv[1]);
 	server_free(s);
