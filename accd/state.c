@@ -571,6 +571,9 @@ conn_drop(struct Server *s, struct Conn *c)
 		 */
 		log_kunos("car %d has no driving connection anymore, "
 		    "will remove it", s->cars[c->car_id].car_id);
+		/* Then it counts what is left, as it does on a join. */
+		log_kunos("Alive cars: %d", server_used_car_count(s));
+		log_kunos("%d client(s) online", server_used_car_count(s));
 		/*
 		 * Team-entry 0x47 fan-out at conn_drop: if the leaving
 		 * driver was part of a multi-car team, kunos pcap shows
@@ -616,21 +619,8 @@ conn_drop(struct Server *s, struct Conn *c)
 		leaderboard_request_emit(s);
 	}
 	free(c);
-	{
-		int j, n = 0;
-		for (j = 0; j < ACC_MAX_CARS; j++)
-			if (s->cars[j].used)
-				n++;
-		/*
-		 * The exe tells the console how many are left after a
-		 * leave as well as after a join ("Alive cars: N", then
-		 * "N client(s) online"); a log reader counting drivers by
-		 * the second line otherwise keeps the last join's number.
-		 */
-		log_kunos("Alive cars: %d", n);
-		log_kunos("%d client(s) online", n);
-		lobby_notify_drivers_changed(&s->lobby, (uint8_t)n);
-	}
+	lobby_notify_drivers_changed(&s->lobby,
+	    (uint8_t)server_used_car_count(s));
 }
 
 struct Conn *

@@ -2,8 +2,9 @@
 """
 Smoke test: the console says how many clients are online after a driver
 leaves, as after one joins ("N client(s) online"), so a log reader
-counting drivers by it sees the count go down. Invoked from `make test`.
-Exits 0 on success, non-zero on any failure.
+counting drivers by it sees the count go down, and says nothing when a
+connection without a car ends. Invoked from `make test`. Exits 0 on
+success, non-zero on any failure.
 """
 
 import json
@@ -57,6 +58,8 @@ def main():
                 cl = Client(steam, GT3, password=PASSWORD)
                 cl.car_id()
                 clients.append(cl)
+            socket.create_connection(("127.0.0.1", TCP_PORT), timeout=1).close()
+            time.sleep(0.3)
             for cl in clients:
                 cl.close()
                 time.sleep(0.3)
@@ -68,11 +71,7 @@ def main():
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
 
-        # The readiness probe above is a connection too: its close
-        # counts the zero before anyone joined.
         counts = online_counts(log_path)
-        while counts[:1] == ["0"]:
-            counts = counts[1:]
         if counts != ["1", "2", "1", "0"]:
             fail(f"clients online went {counts}, expected 1, 2, then 1, 0 as they left")
     print("PASS: the console counts clients online down as they leave")
