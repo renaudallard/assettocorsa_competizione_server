@@ -2,7 +2,8 @@
  * A relayed car's timestamp in the receiver's clock (relay_clock.c):
  * two games whose clocks are 7 s apart, their packets 20 and 40 ms on
  * the way, sent at their own 55 ms pace: the delta is the 7 s exactly,
- * and a packet 380 ms late leaves it there.
+ * and a packet 380 ms late leaves it there.  A clock that goes back, or
+ * one stamp far ahead, is out of the delta with the next packet.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -34,11 +35,8 @@ static void
 arrive(struct Conn *c, uint64_t sent, long behind, long latency)
 {
 	uint64_t arrival = sent + (uint64_t)latency;
-	uint32_t ts = (uint32_t)(sent - (uint64_t)behind);
 
-	c->last_udp_client_ts = ts;
-	c->last_udp_server_ms = (uint32_t)arrival;
-	relay_clock_note(c, ts, arrival);
+	relay_clock_note(c, (uint32_t)(sent - (uint64_t)behind), arrival);
 }
 
 int
@@ -63,6 +61,13 @@ main(void)
 	}
 	arrive(a, t, 10000, 400);
 	expect("after a late one", relay_clock_delta(a, b, t + 400), -7000, 0);
+
+	/* a's clock goes back by 230 s, then has one stamp 60 s ahead. */
+	arrive(a, t + 500, 240000, 20);
+	expect("clock back", relay_clock_delta(a, b, t + 520), -237000, 0);
+	arrive(a, t + 555, 180000, 20);
+	arrive(a, t + 610, 240000, 20);
+	expect("one stamp ahead", relay_clock_delta(a, b, t + 630), -237000, 0);
 
 	if (!failed)
 		printf("test_relay_clock: ok\n");

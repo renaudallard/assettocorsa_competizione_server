@@ -17,6 +17,10 @@
  * latencies out.  The clocks of the two latest packets, taken as they
  * are, came up to a car update interval apart.
  *
+ * A clock that goes back by more than RELAY_BACK_MS was reset, or a wrong
+ * stamp had put it ahead.  What came before says nothing about it then,
+ * and its smaller offsets would hold for the whole window.
+ *
  * A race replayed against the stock server gives the same delta within
  * 1 ms (median) and 4 ms (90th percentile).
  */
@@ -24,15 +28,25 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <stdint.h>
+#include <string.h>
 
 #include "state.h"
 
+#define RELAY_BACK_MS	1000
+
+/* A packet with the clock client_ts came in from the game of c. */
 void
 relay_clock_note(struct Conn *c, uint32_t client_ts, uint64_t now_ms)
 {
 	int64_t off = (int64_t)now_ms - (int64_t)client_ts;
 	uint64_t sec = now_ms / 1000 + 1;	/* 0 = an empty slot */
 	unsigned slot = (unsigned)(sec % RELAY_OFF_SLOTS);
+
+	if (client_ts < c->last_udp_client_ts &&
+	    c->last_udp_client_ts - client_ts > RELAY_BACK_MS)
+		memset(c->relay_off_sec, 0, sizeof(c->relay_off_sec));
+	c->last_udp_client_ts = client_ts;
+	c->last_udp_server_ms = (uint32_t)now_ms;
 
 	if (c->relay_off_sec[slot] != sec) {
 		c->relay_off_sec[slot] = sec;
