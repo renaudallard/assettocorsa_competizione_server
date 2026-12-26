@@ -632,28 +632,13 @@ weekend_emit_weather_reset(struct Server *s)
 	bb_free(&wb);
 }
 
-/*
- * Common post-reset broadcast, a port of the two-phase weekend reset
- * FUN_14002c740 (reached from FUN_14002aca0).  Shared by /track (new
- * event) and /resetWeekend (same event); the caller has already run
- * session_reset, leaving session.weekend_time_s at the first session.
- *
- * The exe re-draws the weekend weather, broadcasts a 0x40 with the
- * forecast evaluated at "friday night" (weekend time 0), validates it
- * against cfg/weatherRules.json (re-drawing and re-broadcasting until
- * the rules pass or abortSimulationsAfterMs elapses), then advances the
- * clock to the first session and broadcasts a second 0x40.  Finally it
- * snapshots cfg/current and redelivers the welcome trailer (0x4b) to
- * every peer.  With no weatherRules.json the loop runs exactly once,
- * giving the friday-night + first-session pair the stock server sends.
- */
-void
-chat_weekend_reset_broadcast(struct Server *s)
+/* Both 0x40 of a weekend reset, see chat_weekend_reset_broadcast(). */
+static void
+weekend_reset_weather(struct Server *s)
 {
 	uint32_t first_session_time = s->session.weekend_time_s;
 	uint64_t start_ms = mono_ms();
 	int attempt = 0;
-	int j;
 
 	log_info("weather: resetting weekend to friday night");
 
@@ -684,7 +669,29 @@ chat_weekend_reset_broadcast(struct Server *s)
 	weather_grip_forecast_session(s, &s->sessions[s->session.session_index]);
 	(void)weather_step(s);
 	weekend_emit_weather_reset(s);
+}
 
+/*
+ * Common post-reset broadcast, a port of the two-phase weekend reset
+ * FUN_14002c740 (reached from FUN_14002aca0).  Shared by /track (new
+ * event) and /resetWeekend (same event); the caller has already run
+ * session_reset, leaving session.weekend_time_s at the first session.
+ *
+ * The exe re-draws the weekend weather, broadcasts a 0x40 with the
+ * forecast evaluated at "friday night" (weekend time 0), validates it
+ * against cfg/weatherRules.json (re-drawing and re-broadcasting until
+ * the rules pass or abortSimulationsAfterMs elapses), then advances the
+ * clock to the first session and broadcasts a second 0x40.  Finally it
+ * snapshots cfg/current and redelivers the welcome trailer (0x4b) to
+ * every peer.  With no weatherRules.json the loop runs exactly once,
+ * giving the friday-night + first-session pair the stock server sends.
+ */
+void
+chat_weekend_reset_broadcast(struct Server *s)
+{
+	int j;
+
+	weekend_reset_weather(s);
 	(void)snapshot_cfg_current(s);
 
 	for (j = 0; j < ACC_MAX_CARS; j++) {
@@ -700,6 +707,18 @@ chat_weekend_reset_broadcast(struct Server *s)
 			(void)conn_send_framed(cn, bb.data, bb.wpos);
 		bb_free(&bb);
 	}
+}
+
+/*
+ * The reset when the last session of a weekend is over and the first
+ * starts again: the same two 0x40, no welcome trailer.  Every capture of
+ * the exe with a weekend that wraps has them (drivers on, 2026-10-23 to
+ * 2026-12-24), also after /next in a race's formation lap.
+ */
+void
+chat_weekend_wrap_broadcast(struct Server *s)
+{
+	weekend_reset_weather(s);
 }
 
 int

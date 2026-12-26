@@ -56,7 +56,7 @@
  *      u8 type, u8 day_of_weekend, u8 hour_of_day,
  *      i16 duration_min, u16 pre_race_s, u16 overtime_s,
  *      u8 time_multiplier
- *   u8  live_session_type  (0 at idle/registration)
+ *   u8  live_session_index (0 at startup)
  *   u8  alt_id_len         (0 for empty alt-id)
  *   u16 64 + 64 alnum  token_a (server fingerprint, random per launch)
  *   u16 10 + 10 alnum  token_b
@@ -591,7 +591,7 @@ lobby_send_registration(struct LobbyClient *l, const struct Server *s)
 
 	/*
 	 * After the session loop the exe emits:
-	 *   u8 live_current_sessionType  (sessionMgr+0x268 low byte)
+	 *   u8 live_current_session_index  (sessionMgr+0x268 low byte)
 	 *   u8-pfx str  alternate-identifier (SC+0xd0, empty in stock
 	 *               kunos — 1 byte of 0x00)
 	 * then the two tokens.  accd previously emitted a u16(0) pad
@@ -601,26 +601,16 @@ lobby_send_registration(struct LobbyClient *l, const struct Server *s)
 	 */
 	{
 		/*
-		 * Live-current-session byte: the exe emits the low byte of the
-		 * runtime current-session controller (*(sessionMgr+0x268),
-		 * FUN_140047af0:322), which is the ACTIVELY-RUNNING session's
-		 * type and is 0x00 at idle/registration (no session running yet
-		 * -- the server is WAITING for drivers).  The kson backend uses
-		 * THIS byte to decide listability: a non-zero value silently
-		 * delists the server from the public browser even though the
-		 * register handshake is accepted.
-		 *
-		 * accd previously emitted sessions[session_index].session_type,
-		 * which is 4 (Q) / 10 (R) for a non-Practice-first weekend, so
-		 * those servers registered but were invisible (issue #2); a
-		 * Practice-first config worked only because P=0 coincidentally
-		 * matched the idle value.  Emit 0 to match the exe at idle
-		 * registration (verified byte-0x00 on two kunos Q+R pcaps: the
-		 * per-session loop above carries the real 4/10 types, but this
-		 * live byte is 0).  The per-session loop is the authoritative
-		 * session-type list; this byte is the runtime "current" pointer.
+		 * Live-current-session byte: the index of the running session
+		 * in the list above (exe sessionMgr+0x268, FUN_140047af0:322),
+		 * the same value as byte 0 of the 0xcb update.  It is 0 when a
+		 * server starts, and the race's index when the link to the
+		 * lobby is restored during the race.  It is NOT the session
+		 * type: sending 4 (Q) or 10 (R) here, past the end of the
+		 * list, kept Q+R servers out of the browser (issue #2).
 		 */
-		if (wr_u8(&bb, 0) < 0) goto err;
+		if (wr_u8(&bb, s->session.session_index < sess_count
+		    ? s->session.session_index : 0) < 0) goto err;
 		if (wr_u8(&bb, 0) < 0) goto err;	/* empty alt-id */
 	}
 	if (wr_u16(&bb, 64) < 0) goto err;
@@ -746,9 +736,23 @@ lobby_send_drivers_update(struct LobbyClient *l, const struct Server *s)
 }
 
 /*
+ * A race whose cars are still lined up behind the leader: PHASE_SESSION
+ * spans ts[2]..ts[4], and the race itself runs from ts[3], which is
+ * UINT64_MAX until the leader reaches the green flag.
+ */
+static int
+lobby_race_before_green(const struct Server *s)
+{
+	return s->session.phase == PHASE_SESSION &&
+	    s->session.session_index < s->session_count &&
+	    s->sessions[s->session.session_index].session_type == 10 &&
+	    mono_ms() < s->session.ts[3];
+}
+
+/*
  * Sample current session state into l->last_session_*.  Called right
  * before sending 0xcb so the wire reflects the live phase.  Kunos
- * code: FUN_1400482b0 reads sessionManager+0x268 (sessionType), calls
+ * code: FUN_1400482b0 reads sessionManager+0x268 (session index), calls
  * computeCurrentPhase, and takes time_remaining as a double in ms
  * then divides by DAT_14014bd20 (= 1000.0, ms to seconds) and casts
  * to i16.
@@ -790,9 +794,7 @@ lobby_sample_session(struct LobbyClient *l, const struct Server *s)
 		 * full session duration as the exe does during PRE_SESSION.
 		 * Post-green: use the live countdown.
 		 */
-		if (!s->session.green_fired &&
-		    s->session.session_index < s->session_count &&
-		    s->sessions[s->session.session_index].session_type == 10) {
+		if (lobby_race_before_green(s)) {
 			uint64_t dur_ms = (uint64_t)
 			    s->sessions[s->session.session_index]
 				.duration_min * 60000ull;
@@ -812,16 +814,14 @@ lobby_sample_session(struct LobbyClient *l, const struct Server *s)
 	if (trem_s > INT16_MAX)
 		trem_s = INT16_MAX;
 	/*
-	 * 0xcb session-type byte = the runtime current/active session type
-	 * (exe register-ack caller reads sessionMgr+0x268, periodic caller
-	 * reads sessionMgr+0x4d); both are 0x00 at idle on the wire (verified
-	 * on the kunos Q+R pcaps at WAITING and at SESSION with no drivers).
-	 * Emit 0 like the registration live-current byte above; the configured
-	 * session type travels in the registration's per-session list.  The
-	 * AC2 client / kson backend track the live session via the phase byte
-	 * (computed below) and that list, not this byte.
+	 * 0xcb byte 0 is the index of the current session in the list the
+	 * registration carries (exe sessionMgr+0x268), not its type.  Seen
+	 * on the wire from a stock server with a Q+R weekend, 2026-12-22:
+	 * 0 through qualifying, 1 from the race's WAITING on.  The lobby
+	 * shows the session it names, so a constant 0 listed a server as
+	 * in its first session for the whole weekend.
 	 */
-	l->last_session_type = 0;
+	l->last_session_index = s->session.session_index;
 	/*
 	 * Lobby phase byte == Kunos computeCurrentPhase (FUN_14012e810)
 	 * return value, 1..7:
@@ -868,10 +868,7 @@ lobby_sample_session(struct LobbyClient *l, const struct Server *s)
 			 * active session.  Emit 4 only for the pre-green race
 			 * window; P/Q and post-green race emit 5.
 			 */
-			if (!s->session.green_fired &&
-			    s->session.session_index < s->session_count &&
-			    s->sessions[s->session.session_index]
-				.session_type == 10)
+			if (lobby_race_before_green(s))
 				p = 4;
 			else
 				p = 5;
@@ -889,7 +886,7 @@ static int
 lobby_send_session_update(struct LobbyClient *l, const struct Server *s)
 {
 	/*
-	 * Session update body: 11-byte preamble + u8 sessionType +
+	 * Session update body: 11-byte preamble + u8 sessionIndex +
 	 * u8 phase + i16 time_remaining_seconds + u8 0.  Total 16 bytes.
 	 * Type 0xcb, reverse-engineered from FUN_1400482b0 (v1.10.2).
 	 */
@@ -899,7 +896,7 @@ lobby_send_session_update(struct LobbyClient *l, const struct Server *s)
 	lobby_sample_session(l, s);
 	bb_init(&bb);
 	if (lobby_write_preamble(&bb, l, 0xcb) < 0 ||
-	    wr_u8(&bb, l->last_session_type) < 0 ||
+	    wr_u8(&bb, l->last_session_index) < 0 ||
 	    wr_u8(&bb, l->last_session_phase) < 0 ||
 	    wr_u16(&bb, (uint16_t)l->last_session_time_s) < 0 ||
 	    wr_u8(&bb, 0) < 0) {
@@ -911,9 +908,9 @@ lobby_send_session_update(struct LobbyClient *l, const struct Server *s)
 	if (rc == 0) {
 		l->last_session_update_ms = mono_ms();
 		l->session_dirty = 0;
-		log_info("lobby: Sent session update to lobby (type=%u "
+		log_info("lobby: Sent session update to lobby (session=%u "
 		    "phase=%u trem=%ds)",
-		    (unsigned)l->last_session_type,
+		    (unsigned)l->last_session_index,
 		    (unsigned)l->last_session_phase,
 		    (int)l->last_session_time_s);
 	}
@@ -1752,6 +1749,14 @@ lobby_tick(struct LobbyClient *l, struct Server *s)
 		 * idle window; emitting it every 20 s with a bad phase
 		 * combo previously triggered a reset within ~110 s.
 		 */
+		/*
+		 * The green flag is no phase change here (PHASE_SESSION
+		 * covers both sides of it), but it is one for the lobby.
+		 */
+		if (l->last_session_phase == 4 &&
+		    s->session.phase == PHASE_SESSION &&
+		    !lobby_race_before_green(s))
+			l->session_dirty = 1;
 		if (l->session_dirty)
 			(void)lobby_send_session_update(l, s);
 		/* Mirror kunos's keepalive cycle (FUN_140048660 case 6):
