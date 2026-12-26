@@ -3,8 +3,9 @@
 Smoke test: the console says how many clients are online after a driver
 leaves, as after one joins ("N client(s) online"), so a log reader
 counting drivers by it sees the count go down, and says nothing when a
-connection without a car ends. Invoked from `make test`. Exits 0 on
-success, non-zero on any failure.
+connection without a car ends. It names the session it waits in at the
+start and once the last driver left. Invoked from `make test`. Exits 0
+on success, non-zero on any failure.
 """
 
 import json
@@ -25,6 +26,11 @@ PASSWORD = "secret"
 def online_counts(path):
     with open(path, errors="replace") as f:
         return [line.split()[-3] for line in f if line.rstrip().endswith("client(s) online")]
+
+
+def phases(path):
+    with open(path, errors="replace") as f:
+        return [line.strip() for line in f if line.startswith("Detected sessionPhase")]
 
 
 def main():
@@ -74,6 +80,12 @@ def main():
         counts = online_counts(log_path)
         if counts != ["1", "2", "1", "0"]:
             fail(f"clients online went {counts}, expected 1, 2, then 1, 0 as they left")
+        waits = [line for line in phases(log_path) if "-> <waiting for drivers>" in line]
+        if waits != [
+            "Detected sessionPhase <waiting for drivers> -> <waiting for drivers> (Practice)",
+            "Detected sessionPhase <pre session> -> <waiting for drivers> (Practice)",
+        ]:
+            fail(f"the console names the waiting sessions as {waits}")
     print("PASS: the console counts clients online down as they leave")
 
 

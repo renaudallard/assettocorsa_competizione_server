@@ -222,7 +222,7 @@ void
 session_reset(struct Server *s, uint8_t session_index)
 {
 	int i;
-	uint8_t formation_seed;
+	uint8_t formation_seed, old_phase = s->session.phase;
 
 	/*
 	 * Clear the per-session results lap log so the next session's
@@ -439,10 +439,12 @@ session_reset(struct Server *s, uint8_t session_index)
 		 * sessionPhase <waiting for drivers> -> <waiting for
 		 * drivers> (Qualifying)"): a tool reading it knows the
 		 * session a first driver joins, not only once the phase
-		 * moves on after the join.
+		 * moves on after the join.  Later on the line starts with
+		 * the phase the last session was in.
 		 */
 		log_kunos("Detected sessionPhase <%s> -> <%s> (%s)",
-		    session_phase_kname(PHASE_WAITING),
+		    session_phase_kname(old_phase == 0 ? PHASE_WAITING
+		    : old_phase),
 		    session_phase_kname(PHASE_WAITING),
 		    session_type_kname(st));
 	}
@@ -1156,11 +1158,11 @@ session_phase_name(uint8_t p)
  * line.  Strings map by state-equivalence to the exe's computeCurrentPhase
  * (FUN_14012e810) level -> name table (FUN_140031e50): level 1 "waiting
  * for drivers", 2 "pre session", 3 "formation", 5 "session", 6 "session
- * overtime", 7 "session completed".  accd's FORMATION is the pre-race
- * countdown (exe level 2 "pre session") and PRE_SESSION is the formation
- * lap (exe level 3 "formation"), so the two read swapped relative to a
- * naive name.  Lowercase with spaces, no underscores; accweb's
- * `[A-Za-z ]+` regex accepts them.
+ * overtime", 7 "session completed" (COMPLETED and ADVANCE here).  accd's
+ * FORMATION is the pre-race countdown (exe level 2 "pre session") and
+ * PRE_SESSION is the formation lap (exe level 3 "formation"), so the two
+ * read swapped relative to a naive name.  Lowercase with spaces, no
+ * underscores; accweb's `[A-Za-z ]+` regex accepts them.
  */
 const char *
 session_phase_kname(uint8_t p)
@@ -1171,8 +1173,8 @@ session_phase_kname(uint8_t p)
 	case PHASE_PRE_SESSION:	return "formation";
 	case PHASE_SESSION:	return "session";
 	case PHASE_OVERTIME:	return "session overtime";
-	case PHASE_COMPLETED:	return "session completed";
-	case PHASE_ADVANCE:	return "post session";
+	case PHASE_COMPLETED:
+	case PHASE_ADVANCE:	return "session completed";
 	case PHASE_RESULTS:	return "result ui";
 	default:		return "unknown";
 	}
