@@ -563,7 +563,10 @@ With `forceEntryList: 0`, a listed driver can still join when
 entry without a `raceNumber` leaves the driver the number they chose.
 The cup comes from the driver's own category, or from `driverCategory`
 when the entry has `overrideDriverInfo: 1`; the names stay those of the
-game.  The list holds up to 256 drivers.
+game.
+
+The list holds up to 256 drivers with `forceEntryList: 0`, and up to 64
+entries with `forceEntryList: 1`.
 
 </details>
 
