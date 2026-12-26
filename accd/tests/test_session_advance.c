@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "handlers.h"
 #include "io.h"
@@ -120,6 +121,10 @@ main(void)
 	expect(resets == 2, "two weekend resets (0x40)", "wrap");
 	expect(first_state, "a session state (0x28)", "wrap");
 
+	conn_drop(s, c);
+	server_free(s);
+	free(s);
+	close(sv[1]);
 	if (failed)
 		return 1;
 	printf("PASS: /next keeps the post-session wait, a wrap says so\n");
