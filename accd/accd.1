@@ -204,10 +204,11 @@ The Kunos exe parses but never consumes this flag; accd wires it to
 the CSV the config key implies.
 .It Va latencyStrategy
 Default 0.
-Selects the relay-timestamp projection mode, mirroring the dedicated
-server.
-0 (the default) uses Mode B, a slewed average-RTT clock offset; any
-non-zero value uses Mode A, the min-RTT offset.
+Selects the ping sent to the clients, which also decides when the
+session state is refreshed.
+0 (the default) uses Mode B, the average round trip; any non-zero value
+uses Mode A, the lowest round trip with clock drift.
+Relayed timestamps do not depend on it.
 Changeable at runtime with
 .Ic /latencymode .
 .It Va doDriverSwapBroadcast
@@ -291,6 +292,14 @@ When present and
 is set in
 .Pa entrylist.json ,
 only listed drivers may connect.
+Otherwise a listed driver can still join when
+.Va maxCarSlots
+is reached, as long as the track has a free pit box.
+The cup comes from the driver's own category, or from
+.Dq driverCategory
+when the entry has
+.Dq overrideDriverInfo
+set to 1.
 .It Pa assistRules.json
 Optional.
 Limits on driver aids.
@@ -352,7 +361,10 @@ Authenticate first with
 .Pp
 .Bl -tag -width "/connections" -compact
 .It /next
-Advance to the next session.
+Advance to the next session once the wait after the current one is over.
+A second
+.Ic /next
+skips the wait.
 .It /restart
 Restart the current session.
 .It /resetWeekend
@@ -442,8 +454,10 @@ Manually start the session when the schedule has not yet triggered.
 .It /controllers , /controller Ar car#
 List controllers / show one driver's controller fingerprint.
 .It /latencymode Ar n
-Set the relay-timestamp projection mode: 0 = slewed average-RTT
-(Mode B, default), non-zero = min-RTT (Mode A).
+Set the ping sent to the clients: 0 = average round trip (Mode B,
+default), non-zero = lowest round trip with clock drift (Mode A).
+See
+.Va latencyStrategy .
 .It /mp
 Toggle legacy vs regular netcode.
 .It /wt
