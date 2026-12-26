@@ -190,16 +190,16 @@ track_changed(struct Server *s)
 	lobby_notify_track_changed(&s->lobby);
 }
 
-/* 1 if steam_id (as the handshake has it) is a playerID of entrylist.json. */
-int
-server_is_listed(const struct Server *s, const char *steam_id)
+/* The driver of entrylist.json with this steam_id, NULL if none has it. */
+const struct ListedDriver *
+server_listed(const struct Server *s, const char *steam_id)
 {
 	int i;
 
 	for (i = 0; i < s->nlisted; i++)
-		if (strcmp(s->listed_ids[i], steam_id) == 0)
-			return 1;
-	return 0;
+		if (strcmp(s->listed[i].steam_id, steam_id) == 0)
+			return &s->listed[i];
+	return NULL;
 }
 
 /*

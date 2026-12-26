@@ -317,12 +317,19 @@ entrylist_load(struct Server *s, const char *cfg_dir)
 			    json_obj_get_str(dnode, "shortName"));
 			utf8_copy(d->steam_id, sizeof(d->steam_id),
 			    json_obj_get_str(dnode, "playerID"));
-			if (d->steam_id[0] != '\0' &&
-			    s->nlisted < ACC_MAX_LISTED)
-				utf8_copy(s->listed_ids[s->nlisted++],
-				    sizeof(s->listed_ids[0]), d->steam_id);
 			d->driver_category = (uint8_t)json_obj_get_int(
 			    dnode, "driverCategory", 0);
+			if (d->steam_id[0] != '\0' &&
+			    s->nlisted < ACC_MAX_LISTED) {
+				struct ListedDriver *ld =
+				    &s->listed[s->nlisted++];
+
+				utf8_copy(ld->steam_id, sizeof(ld->steam_id),
+				    d->steam_id);
+				ld->override_info = json_obj_get_int(e,
+				    "overrideDriverInfo", 0) > 0;
+				ld->driver_category = d->driver_category;
+			}
 			d->nationality = (uint16_t)json_obj_get_int(
 			    dnode, "nationality", 0);
 		}

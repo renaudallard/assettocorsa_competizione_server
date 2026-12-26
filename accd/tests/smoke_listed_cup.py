@@ -3,8 +3,9 @@
 Smoke test: with forceEntryList 0, a driver listed in entrylist.json
 whose entry names no driverCategory races in the cup of the category
 they joined with (Platinum: Pro), as an unlisted driver does, not in
-Bronze's (Am). Invoked from `make test`. Exits 0 on success, non-zero
-on any failure.
+Bronze's (Am). An entry with overrideDriverInfo sets the category
+itself. Invoked from `make test`. Exits 0 on success, non-zero on any
+failure.
 """
 
 import json
@@ -22,9 +23,12 @@ from smoke_handshake import TCP_PORT, fail, write_cfg
 
 LISTED = "S76561199000000301"
 UNLISTED = "S76561199000000302"
+OVERRIDDEN = "S76561199000000303"
 PASSWORD = "secret"
 PLATINUM = 3
 PRO = 0
+BRONZE = 0
+AM = 2
 
 build_driver_info = smoke_duplicate_handshake.build_driver_info
 
@@ -47,7 +51,15 @@ def main():
         write_cfg(tmp)
         with open(os.path.join(tmp, "settings.json"), "w") as f:
             json.dump({"serverName": "smoke", "password": PASSWORD}, f)
-        entries = [{"drivers": [{"playerID": LISTED}], "raceNumber": -1, "forcedCarModel": -1}]
+        entries = [
+            {"drivers": [{"playerID": LISTED}], "raceNumber": -1, "forcedCarModel": -1},
+            {
+                "drivers": [{"playerID": OVERRIDDEN, "driverCategory": BRONZE}],
+                "raceNumber": -1,
+                "forcedCarModel": -1,
+                "overrideDriverInfo": 1,
+            },
+        ]
         with open(os.path.join(tmp, "entrylist.json"), "w") as f:
             json.dump({"entries": entries, "forceEntryList": 0}, f)
         log_path = os.path.join(tmp, "out.log")
@@ -67,7 +79,7 @@ def main():
             else:
                 fail(f"accd did not listen on {TCP_PORT} within 3s")
 
-            for steam in [LISTED, UNLISTED]:
+            for steam in [LISTED, UNLISTED, OVERRIDDEN]:
                 cl = Client(steam, GT3, password=PASSWORD)
                 clients.append(cl)
                 cl.car_id()
@@ -84,8 +96,11 @@ def main():
 
         with open(log_path, errors="replace") as f:
             cups = [int(m) for m in re.findall(r"handshake accepted: .* cup=(\d+)", f.read())]
-        if cups != [PRO, PRO]:
-            fail(f"Platinum drivers, listed then not, got cups {cups}, expected Pro ({PRO}) for both")
+        if cups != [PRO, PRO, AM]:
+            fail(
+                f"Platinum drivers, listed, unlisted and overridden to Bronze, "
+                f"got cups {cups}, expected {[PRO, PRO, AM]}"
+            )
     print("PASS: a listed driver races in the cup of their own category")
 
 

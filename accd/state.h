@@ -1165,13 +1165,17 @@ struct Server {
 
 	struct CarEntry	cars[ACC_MAX_CARS];
 	/*
-	 * Every playerID of entrylist.json as loaded at start, forced or
+	 * Every driver of entrylist.json as loaded at start, forced or
 	 * not.  With forceEntryList 0 a listed driver still gets in past
 	 * maxCarSlots (up to the connection and car limits), as on
 	 * accServer.exe: the room an operator keeps for their staff.
 	 */
 #define ACC_MAX_LISTED	256
-	char		listed_ids[ACC_MAX_LISTED][32];
+	struct ListedDriver {
+		char	steam_id[32];
+		uint8_t	override_info;		/* overrideDriverInfo */
+		uint8_t	driver_category;
+	} listed[ACC_MAX_LISTED];
 	int		nlisted;
 	uint16_t	next_car_id;	/* next wire id for a car that
 					 * takes over a used slot */
@@ -1314,7 +1318,8 @@ int	track_pit_count(const char *track, int is_private);
 int	server_car_slots(const struct Server *s);
 float	track_penalty_factor(const char *track);
 int	server_is_public(const struct Server *s);
-int	server_is_listed(const struct Server *s, const char *steam_id);
+const struct ListedDriver *
+	server_listed(const struct Server *s, const char *steam_id);
 int	track_known(const char *track);
 void	track_random_pick(struct Server *s);
 

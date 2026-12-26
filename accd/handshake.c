@@ -821,19 +821,17 @@ cup_from_driver_category(uint8_t dc)
 }
 
 /*
- * Overwrite the CarInfo cup byte in a connection's cached handshake echo
- * with the driver-category-derived value.  The welcome spawnDef echoes
- * hs_echo verbatim, so this makes the entry-list cup match the exe (and the
- * 0x36 record).  Call right after the parser reads the wire cup byte:
- * `remaining` is rd_remaining() at that point, so the cup byte sits at
+ * Overwrite one byte in a connection's cached handshake echo.  The welcome
+ * spawnDef echoes hs_echo verbatim, so this puts there what the exe sends
+ * in place of the client's own value.  `remaining` is rd_remaining() right
+ * after the parser read that byte, which sits at
  * hs_echo_len - remaining - 1.
  */
 static void
-hs_echo_derive_cup(struct Conn *c, size_t remaining, uint8_t driver_category)
+hs_echo_patch(struct Conn *c, size_t remaining, uint8_t value)
 {
 	if (c->hs_echo != NULL && remaining < c->hs_echo_len)
-		c->hs_echo[c->hs_echo_len - remaining - 1] =
-		    cup_from_driver_category(driver_category);
+		c->hs_echo[c->hs_echo_len - remaining - 1] = value;
 }
 
 /*
@@ -2224,6 +2222,8 @@ handshake_handle(struct Server *s, struct Conn *c,
 		uint16_t nat = 0;
 		int32_t rnum = 0;
 		uint8_t cmodel = 0, ccup = 0;
+		size_t cat_left = SIZE_MAX;
+		const struct ListedDriver *listed;
 		struct CarEntry *car;
 
 		if (len > 200) {
@@ -2262,6 +2262,7 @@ handshake_handle(struct Server *s, struct Conn *c,
 			if (rd_remaining(&r) >= 41) {
 				(void)rd_skip(&r, 3);
 				(void)rd_u8(&r, &cat);
+				cat_left = (size_t)rd_remaining(&r);
 				(void)rd_skip(&r, 37);
 			}
 
@@ -2270,6 +2271,17 @@ handshake_handle(struct Server *s, struct Conn *c,
 			    rd_str_a(&r, &steam) == 0 && steam != NULL)
 				snprintf(steam_buf, sizeof(steam_buf),
 				    "%s", steam);
+
+			/*
+			 * An entry with overrideDriverInfo replaces what the
+			 * game says of the driver (FUN_140018390) before the
+			 * cup is derived.  accd takes the category from it.
+			 */
+			listed = server_listed(s, steam_buf);
+			if (listed != NULL && listed->override_info) {
+				cat = listed->driver_category;
+				hs_echo_patch(c, cat_left, cat);
+			}
 
 			/*
 			 * Client-declared ratings the join gate trusts,
@@ -2326,7 +2338,8 @@ handshake_handle(struct Server *s, struct Conn *c,
 			 * patch the hs_echo copy the welcome spawnDef echoes
 			 * verbatim.  The reader is now one past the cup byte.
 			 */
-			hs_echo_derive_cup(c, (size_t)rd_remaining(&r), cat);
+			hs_echo_patch(c, (size_t)rd_remaining(&r),
+			    cup_from_driver_category(cat));
 			/*
 			 * CarInfo ends with four more u8 after the cup
 			 * (FUN_1401177e0 +0xf2/+0xf4/+0xf5/+0xf6).  The
@@ -2354,7 +2367,8 @@ handshake_handle(struct Server *s, struct Conn *c,
 			(void)rd_u8(&r, &cmodel);
 			(void)rd_u8(&r, &ccup);
 			/* Derive the cup for the welcome echo (see above). */
-			hs_echo_derive_cup(c, (size_t)rd_remaining(&r), cat);
+			hs_echo_patch(c, (size_t)rd_remaining(&r),
+			    cup_from_driver_category(cat));
 			(void)rd_str_a(&r, &team);
 		}
 
@@ -2888,7 +2902,7 @@ handshake_handle(struct Server *s, struct Conn *c,
 				if (s->cars[ci].used)
 					used++;
 			if (used >= server_car_slots(s) &&
-			    server_is_listed(s, steam_buf)) {
+			    server_listed(s, steam_buf) != NULL) {
 				log_info("%s is in the entry list: joins "
 				    "past maxCarSlots %d (%d cars)", steam_buf,
 				    server_car_slots(s), used);
