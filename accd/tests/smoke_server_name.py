@@ -64,15 +64,18 @@ def main():
             r.u32()  # car index
             name = r.ksstr()
             if name != NAME:
-                fail(f"server name {name!r} ({len(name)}), expected all {len(NAME)} characters")
+                fail(
+                    f"server name {name!r} ({len(name)}), expected all {len(NAME)} characters"
+                )
             print(f"PASS: server name of {len(NAME.encode())} B arrives whole")
             return 0
         finally:
             try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-                proc.wait(timeout=2.0)
-            except Exception:
-                pass
+                os.killpg(proc.pid, signal.SIGTERM)
+                proc.wait(timeout=2)
+            except (ProcessLookupError, subprocess.TimeoutExpired):
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
 
 
 if __name__ == "__main__":

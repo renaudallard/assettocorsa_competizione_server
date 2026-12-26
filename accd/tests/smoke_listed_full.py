@@ -45,7 +45,9 @@ def main():
         with open(event_path, "w") as f:
             json.dump(event, f)
         with open(os.path.join(tmp, "settings.json"), "w") as f:
-            json.dump({"serverName": "smoke", "password": PASSWORD, "maxCarSlots": 1}, f)
+            json.dump(
+                {"serverName": "smoke", "password": PASSWORD, "maxCarSlots": 1}, f
+            )
         entries = [
             {"drivers": [{"playerID": steam}], "raceNumber": -1, "forcedCarModel": -1}
             for steam in LISTED

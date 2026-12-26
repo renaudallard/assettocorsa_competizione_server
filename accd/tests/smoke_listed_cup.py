@@ -65,7 +65,10 @@ def main():
         log_path = os.path.join(tmp, "out.log")
         with open(log_path, "w") as log:
             proc = subprocess.Popen(
-                [accd_bin, tmp], stdout=log, stderr=subprocess.STDOUT, start_new_session=True
+                [accd_bin, tmp],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
             )
         clients = []
         try:
@@ -95,7 +98,10 @@ def main():
                 proc.wait()
 
         with open(log_path, errors="replace") as f:
-            cups = [int(m) for m in re.findall(r"handshake accepted: .* cup=(\d+)", f.read())]
+            cups = [
+                int(m)
+                for m in re.findall(r"handshake accepted: .* cup=(\d+)", f.read())
+            ]
         if cups != [PRO, PRO, AM]:
             fail(
                 f"Platinum drivers, listed, unlisted and overridden to Bronze, "

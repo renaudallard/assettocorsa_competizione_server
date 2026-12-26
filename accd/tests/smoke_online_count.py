@@ -25,7 +25,9 @@ PASSWORD = "secret"
 
 def online_counts(path):
     with open(path, errors="replace") as f:
-        return [line.split()[-3] for line in f if line.rstrip().endswith("client(s) online")]
+        return [
+            line.split()[-3] for line in f if line.rstrip().endswith("client(s) online")
+        ]
 
 
 def phases(path):
@@ -46,7 +48,10 @@ def main():
         log_path = os.path.join(tmp, "out.log")
         with open(log_path, "w") as log:
             proc = subprocess.Popen(
-                [accd_bin, tmp], stdout=log, stderr=subprocess.STDOUT, start_new_session=True
+                [accd_bin, tmp],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
             )
         try:
             deadline = time.monotonic() + 3.0
@@ -80,7 +85,9 @@ def main():
         counts = online_counts(log_path)
         if counts != ["1", "2", "1", "0"]:
             fail(f"clients online went {counts}, expected 1, 2, then 1, 0 as they left")
-        waits = [line for line in phases(log_path) if "-> <waiting for drivers>" in line]
+        waits = [
+            line for line in phases(log_path) if "-> <waiting for drivers>" in line
+        ]
         if waits != [
             "Detected sessionPhase <waiting for drivers> -> <waiting for drivers> (Practice)",
             "Detected sessionPhase <pre session> -> <waiting for drivers> (Practice)",

@@ -33,15 +33,26 @@ def main():
         with open(os.path.join(tmp, "settings.json"), "w") as f:
             json.dump({"serverName": "smoke", "password": PASSWORD}, f)
         entries = [
-            {"drivers": [{"playerID": UNNUMBERED}], "raceNumber": -1, "forcedCarModel": -1},
-            {"drivers": [{"playerID": NUMBERED}], "raceNumber": 42, "forcedCarModel": -1},
+            {
+                "drivers": [{"playerID": UNNUMBERED}],
+                "raceNumber": -1,
+                "forcedCarModel": -1,
+            },
+            {
+                "drivers": [{"playerID": NUMBERED}],
+                "raceNumber": 42,
+                "forcedCarModel": -1,
+            },
         ]
         with open(os.path.join(tmp, "entrylist.json"), "w") as f:
             json.dump({"entries": entries, "forceEntryList": 0}, f)
         log_path = os.path.join(tmp, "out.log")
         with open(log_path, "w") as log:
             proc = subprocess.Popen(
-                [accd_bin, tmp], stdout=log, stderr=subprocess.STDOUT, start_new_session=True
+                [accd_bin, tmp],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
             )
         clients = []
         try:
@@ -80,7 +91,9 @@ def main():
                 if "Creating new car connection" in line
             ]
         if numbers != [str(GT3), "42"]:
-            fail(f"listed drivers got numbers {numbers}, expected their own {GT3} and the listed 42")
+            fail(
+                f"listed drivers got numbers {numbers}, expected their own {GT3} and the listed 42"
+            )
     print("PASS: a listed driver without a number drives under their own")
 
 
