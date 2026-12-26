@@ -308,6 +308,39 @@ kunos_time(char *buf, size_t sz, int ms)
 	return buf;
 }
 
+/*
+ * The exe's console line for a lap or, with lap_ms INT32_MAX, for a split
+ * of the lap still open: FUN_14011af00, with the n splits so far.  The
+ * lap states word gives the flags at its end.  Log scrapers take a car's
+ * laps and sector times from these lines.  fuel is not known here.
+ */
+static void
+log_lap(const struct Server *s, const struct Conn *c, int32_t lap_ms,
+    int32_t clock, const int32_t *splits, int n, uint16_t states)
+{
+	const struct CarEntry *car = &s->cars[c->car_id];
+	char lap[16], part[16], list[72];
+	int i, len = 0;
+
+	list[0] = '\0';
+	for (i = 0; i < n && i < 3; i++)
+		len += snprintf(list + len, sizeof(list) - (size_t)len,
+		    ", S%d %s", i + 1,
+		    kunos_time(part, sizeof(part), splits[i]));
+	/* The exe has a second space on all splits but the first. */
+	log_kunos("Lap %scarId %d, driverId %u, lapTime %s, "
+	    "timestampMS %lld.000000, flags: %u%s, fuel 0.000000%s%s%s%s%s",
+	    lap_ms == INT32_MAX && n > 1 ? " " : "", car->car_id,
+	    (unsigned)car->current_driver_index,
+	    kunos_time(lap, sizeof(lap), lap_ms),
+	    (long long)server_clock_ms(s, c, clock), (unsigned)states, list,
+	    states & 0x0001 ? ", hasCut " : "",
+	    states & 0x0008 ? ", InLap " : "",
+	    states & 0x0004 ? ", OutLap " : "",
+	    states & 0x0080 ? ", DSQ " : "",
+	    states & 0x0400 ? ", SessionOver" : "");
+}
+
 int
 h_sector_split_bulk(struct Server *s, struct Conn *c,
     const unsigned char *body, size_t len)
@@ -382,34 +415,10 @@ h_sector_split_bulk(struct Server *s, struct Conn *c,
 		 */
 		note_split(s, c, race, clock_ms,
 		    sector_index == nsplits ? nsplits + 1 : nsplits);
-		/*
-		 * The exe's console line for a split inside the lap: "Lap  carId"
-		 * (two spaces), no lap time yet (INT32_MAX as M:S:mmm), the splits so
-		 * far.  Log scrapers take a car's sector times from it.
-		 */
-		if (sector_index < 2) {
-			char t[3][16];
-			int si;
-
-			for (si = 0; si <= sector_index; si++)
-				kunos_time(t[si], sizeof(t[si]), race->sector_ms[si]);
-			if (sector_index == 0)
-				log_kunos("Lap  carId %d, driverId %u, lapTime "
-				    "35791:23:647, timestampMS %lld.000000, flags: %u, "
-				    "S1 %s, fuel 0.000000",
-				    s->cars[c->car_id].car_id,
-				    (unsigned)s->cars[c->car_id].current_driver_index,
-				    (long long)server_clock_ms(s, c, clock_ms),
-				    (unsigned)car_field, t[0]);
-			else
-				log_kunos("Lap  carId %d, driverId %u, lapTime "
-				    "35791:23:647, timestampMS %lld.000000, flags: %u, "
-				    "S1 %s, S2 %s, fuel 0.000000",
-				    s->cars[c->car_id].car_id,
-				    (unsigned)s->cars[c->car_id].current_driver_index,
-				    (long long)server_clock_ms(s, c, clock_ms),
-				    (unsigned)car_field, t[0], t[1]);
-		}
+		/* The exe has no line for a sector the lap already had. */
+		if (sector_index == nsplits)
+			log_lap(s, c, INT32_MAX, clock_ms, race->sector_ms,
+			    nsplits + 1, car_field);
 	}
 	/* Append to the arrival-ordered per-lap split buffer (exe car+0x1d0
 	 * vector) for the 0x3a relay below. */
@@ -806,67 +815,9 @@ h_sector_split_single(struct Server *s, struct Conn *c,
 		    c->car_id, race->lap_count, (int)lap_ms,
 		    (int)lap_time, invalid ? " (INVALID)" : "");
 
-		/*
-		 * Kunos-format Lap line for log scrapers (accweb, etc.):
-		 *   Lap carId N, driverId N, lapTime M:S:fff,
-		 *   timestampMS N.000000, flags: N,
-		 *   S1 M:S:fff, S2 M:S:fff, S3 M:S:fff,
-		 *   fuel 0.000000[, hasCut][, InLap][, OutLap][, SessionOver]
-		 *
-		 * fuel is emitted as 0.000000 -- accd doesn't track per-
-		 * lap fuel at the server level (the client-side telemetry
-		 * carrying fuel is the 0x1e physics relay, which we don't
-		 * snapshot per lap).  Operators who need fuel telemetry
-		 * use the 0x1e relay directly.
-		 */
-		{
-			uint16_t cf = car_field;
-			int is_inlap = (cf & 0x0008) != 0;
-			int session_over = (cf & 0x0400) != 0;
-			int lm = lap_ms < 0 ? 0 : lap_ms;
-			/*
-			 * sector_ms[] was reset above (per-lap reset).  Read
-			 * the splits from the freshly-taken last_lap_splits_ms
-			 * snapshot so the Kunos "Lap" log line carries the
-			 * real S1/S2/S3 times for accweb-style scrapers.
-			 */
-			int s1 = race->last_lap_splits_ms[0] < 0
-			    ? 0 : race->last_lap_splits_ms[0];
-			int s2 = race->last_lap_splits_ms[1] < 0
-			    ? 0 : race->last_lap_splits_ms[1];
-			int s3 = race->last_lap_splits_ms[2] < 0
-			    ? 0 : race->last_lap_splits_ms[2];
-			uint8_t didx = s->cars[c->car_id].current_driver_index;
-			char tail[64], tl[16], t1[16], t2[16], t3[16];
-
-			tail[0] = '\0';
-			if (has_cut)
-				strncat(tail, ", hasCut",
-				    sizeof(tail) - strlen(tail) - 1);
-			if (is_inlap)
-				strncat(tail, ", InLap",
-				    sizeof(tail) - strlen(tail) - 1);
-			if (is_out_lap)
-				strncat(tail, ", OutLap",
-				    sizeof(tail) - strlen(tail) - 1);
-			if (session_over)
-				strncat(tail, ", SessionOver",
-				    sizeof(tail) - strlen(tail) - 1);
-
-			log_kunos("Lap carId %d, driverId %u, "
-			    "lapTime %s, timestampMS %lld.000000, "
-			    "flags: %u, S1 %s, S2 %s, S3 %s, "
-			    "fuel 0.000000%s",
-			    s->cars[c->car_id].car_id,
-			    (unsigned)didx,
-			    kunos_time(tl, sizeof(tl), lm),
-			    (long long)server_clock_ms(s, c, lap_time),
-			    (unsigned)cf,
-			    kunos_time(t1, sizeof(t1), s1),
-			    kunos_time(t2, sizeof(t2), s2),
-			    kunos_time(t3, sizeof(t3), s3),
-			    tail);
-		}
+		/* sector_ms[] was reset above, the lap's splits are here. */
+		log_lap(s, c, lap_ms, lap_time, race->last_lap_splits_ms, 3,
+		    car_field);
 
 		session_recompute_standings(s);
 

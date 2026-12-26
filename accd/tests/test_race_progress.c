@@ -348,6 +348,7 @@ check_console_clock(void)
 	if (f == NULL)
 		exit(2);
 	s->started_ms = (uint64_t)(now - 3600000);
+	s->cars[0].race.last_split_id = s->cars[1].race.last_split_id = 0;
 	fflush(stdout);
 	out = dup(STDOUT_FILENO);
 	dup2(fileno(f), STDOUT_FILENO);
@@ -397,10 +398,93 @@ check_console_clock(void)
 	free(s);
 }
 
+/*
+ * The console lines of a lap, as in the stock server's log: one for each
+ * split, a second space from the second on, none for a sector driven
+ * again, then the lap.  The flags of the lap come at the end.
+ */
+static void
+check_console_lines(void)
+{
+	static const char *const want[] = {
+		"Lap carId 1001, driverId 0, lapTime 35791:23:647, S1 0:33:575, "
+		    "fuel 0.000000, hasCut , OutLap \n",
+		"Lap  carId 1001, driverId 0, lapTime 35791:23:647, S1 0:29:735, "
+		    "S2 0:03:050, fuel 0.000000, hasCut , OutLap \n",
+		"Lap  carId 1001, driverId 0, lapTime 35791:23:647, S1 0:29:735, "
+		    "S2 0:03:050, S3 1:09:915, fuel 0.000000, hasCut , OutLap \n",
+		"Lap carId 1001, driverId 0, lapTime 1:42:700, S1 0:29:735, "
+		    "S2 0:03:050, S3 1:09:915, fuel 0.000000, hasCut , OutLap \n",
+	};
+	static const struct { uint8_t sector; int32_t ms; } split[] = {
+		{ 0, 33575 }, { 0, 29735 }, { 1, 3050 }, { 2, 69915 },
+	};
+	struct Server *s = setup();
+	struct Conn c;
+	struct ByteBuf b;
+	FILE *f = tmpfile();
+	char line[512];
+	int out, i, n = 0;
+
+	if (f == NULL)
+		exit(2);
+	memset(&c, 0, sizeof(c));
+	c.state = CONN_AUTH;
+	s->cars[0].race.last_split_id = 0;
+	fflush(stdout);
+	out = dup(STDOUT_FILENO);
+	dup2(fileno(f), STDOUT_FILENO);
+	for (i = 0; i < 5; i++) {
+		bb_init(&b);
+		wr_u8(&b, i < 4 ? 0x20 : 0x21);
+		wr_i32(&b, i < 4 ? split[i].ms : 102700);
+		if (i < 4)
+			wr_u8(&b, split[i].sector);
+		wr_i32(&b, 0);
+		if (i == 4)
+			wr_u8(&b, 0);
+		wr_u16(&b, 0x0005);
+		if (i == 4)
+			wr_u8(&b, 0);
+		if (i < 4)
+			h_sector_split_bulk(s, &c, b.data, b.wpos);
+		else
+			h_sector_split_single(s, &c, b.data, b.wpos);
+		bb_free(&b);
+	}
+	fflush(stdout);
+	dup2(out, STDOUT_FILENO);
+	close(out);
+	rewind(f);
+	while (fgets(line, sizeof(line), f) != NULL) {
+		char *from = strstr(line, ", timestampMS "), *to;
+
+		if (strncmp(line, "Lap ", 4) != 0)
+			continue;
+		/* The clock is check_console_clock()'s. */
+		to = from != NULL ? strstr(from, ", S1 ") : NULL;
+		if (to == NULL || strstr(from, ", flags: 5, S1 ") == NULL) {
+			expect(0, "a Lap line without its clock or flags");
+			break;
+		}
+		memmove(from, to, strlen(to) + 1);
+		if (n < 4 && strcmp(line, want[n]) != 0) {
+			fprintf(stderr, "got  %swant %s", line, want[n]);
+			expect(0, "a Lap line is not the stock server's");
+		}
+		n++;
+	}
+	fclose(f);
+	expect(n == 4, "not one Lap line for each split and the lap");
+	server_free(s);
+	free(s);
+}
+
 int
 main(void)
 {
 	check_console_clock();
+	check_console_lines();
 	check_live_order();
 	check_boundaries();
 	check_before_green();
