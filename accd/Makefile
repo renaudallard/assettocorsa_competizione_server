@@ -360,6 +360,7 @@ test: ${PROG} ${UNITTESTS}
 	python3 tests/smoke_duplicate_handshake.py
 	python3 tests/smoke_listed_number.py
 	python3 tests/smoke_listed_cup.py
+	python3 tests/smoke_listed_full.py
 	python3 tests/smoke_online_count.py
 	python3 tests/smoke_server_name.py
 	python3 tests/smoke_kick_rehandshake.py

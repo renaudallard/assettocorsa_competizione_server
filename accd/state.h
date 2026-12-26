@@ -1167,7 +1167,7 @@ struct Server {
 	/*
 	 * Every driver of entrylist.json as loaded at start, forced or
 	 * not.  With forceEntryList 0 a listed driver still gets in past
-	 * maxCarSlots (up to the connection and car limits), as on
+	 * maxCarSlots, up to the pit boxes of the track, as on
 	 * accServer.exe: the room an operator keeps for their staff.
 	 */
 #define ACC_MAX_LISTED	256

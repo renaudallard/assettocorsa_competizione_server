@@ -2023,6 +2023,18 @@ driver_joined_before(const struct Server *s, const char *steam)
 }
 
 /*
+ * Is there no room for one more car?  maxCarSlots does not hold a listed
+ * driver back, the pit boxes of the track do (FUN_140025690:658-667).
+ */
+static int
+join_full(const struct Server *s, const char *steam, int used)
+{
+	if (server_listed(s, steam) != NULL)
+		return used >= track_pit_count(s->track, !server_is_public(s));
+	return used >= server_car_slots(s);
+}
+
+/*
  * Send a 0x0b accept response with the welcome trailer.
  * Header: u8(0x0b) + u16(udp_port) + u8(0x12) +
  * u16(conn_id) + u32(car_id).
@@ -2574,7 +2586,7 @@ handshake_handle(struct Server *s, struct Conn *c,
 		 * drivers can always rejoin.
 		 */
 		{
-			int reconnect_slot = -1, first_join = 0;
+			int reconnect_slot = -1, first_join = 0, used;
 
 			if (steam_buf[0] != '\0') {
 				int j;
@@ -2731,6 +2743,16 @@ handshake_handle(struct Server *s, struct Conn *c,
 				if (first_join && join_locked(s, steam_buf)) {
 					reason = REJECT_BAD_SESSION;
 					reject_sub = 1;
+					free(first); free(last); free(sname);
+					free(steam); free(team);
+					goto reply;
+				}
+				used = server_used_car_count(s);
+				if (first_join && join_full(s, steam_buf, used)) {
+					reason = REJECT_FULL;
+					reject_sub = 0;
+					reject_a = (uint32_t)used;
+					reject_b = (uint32_t)server_car_slots(s);
 					free(first); free(last); free(sname);
 					free(steam); free(team);
 					goto reply;
@@ -2897,16 +2919,9 @@ handshake_handle(struct Server *s, struct Conn *c,
 			 * departed cars, so it does not cap the live count
 			 * itself.
 			 */
-			int used = 0, ci;
-			for (ci = 0; ci < ACC_MAX_CARS; ci++)
-				if (s->cars[ci].used)
-					used++;
-			if (used >= server_car_slots(s) &&
-			    server_listed(s, steam_buf) != NULL) {
-				log_info("%s is in the entry list: joins "
-				    "past maxCarSlots %d (%d cars)", steam_buf,
-				    server_car_slots(s), used);
-			} else if (used >= server_car_slots(s)) {
+			int used = server_used_car_count(s);
+
+			if (join_full(s, steam_buf, used)) {
 				reason = REJECT_FULL;
 				/*
 				 * Wire parity with exe FUN_140025690:645:
@@ -2919,6 +2934,10 @@ handshake_handle(struct Server *s, struct Conn *c,
 				free(steam); free(team);
 				goto reply;
 			}
+			if (used >= server_car_slots(s))
+				log_info("%s is in the entry list: joins "
+				    "past maxCarSlots %d (%d cars)", steam_buf,
+				    server_car_slots(s), used);
 			c->car_id = server_alloc_car(s);
 			if (c->car_id < 0) {
 				reason = REJECT_FULL;
