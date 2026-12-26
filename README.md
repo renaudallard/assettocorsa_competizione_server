@@ -562,7 +562,8 @@ With `forceEntryList: 0`, a listed driver can still join when
 `maxCarSlots` is reached, as long as the track has a free pit box.  An
 entry without a `raceNumber` leaves the driver the number they chose.
 The cup comes from the driver's own category, or from `driverCategory`
-when the entry has `overrideDriverInfo: 1`.
+when the entry has `overrideDriverInfo: 1`; the names stay those of the
+game.  The list holds up to 256 drivers.
 
 </details>
 

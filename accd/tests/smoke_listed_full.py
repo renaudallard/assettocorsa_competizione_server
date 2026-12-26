@@ -17,6 +17,7 @@ import time
 from smoke_duplicate_handshake import GT3, REJECT_FULL, Client
 from smoke_handshake import TCP_PORT, fail, write_cfg
 
+FILLERS = [f"S765611990000{n:05d}" for n in range(64)]
 LISTED = ["S76561199000000401", "S76561199000000402"]
 UNLISTED = ["S76561199000000403", "S76561199000000404"]
 PASSWORD = "secret"
@@ -30,12 +31,7 @@ def refused(steam, what):
         fail(f"{what}: reject code {code}, expected {REJECT_FULL}")
 
 
-def main():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    accd_bin = os.path.join(os.path.dirname(script_dir), "accd")
-    if not os.access(accd_bin, os.X_OK):
-        fail(f"accd binary not found at {accd_bin}")
-
+def check(accd_bin, fillers):
     with tempfile.TemporaryDirectory(prefix="accd-listed-full-") as tmp:
         write_cfg(tmp)
         event_path = os.path.join(tmp, "event.json")
@@ -50,7 +46,7 @@ def main():
             )
         entries = [
             {"drivers": [{"playerID": steam}], "raceNumber": -1, "forcedCarModel": -1}
-            for steam in LISTED
+            for steam in FILLERS[:fillers] + LISTED
         ]
         with open(os.path.join(tmp, "entrylist.json"), "w") as f:
             json.dump({"entries": entries, "forceEntryList": 0}, f)
@@ -94,6 +90,17 @@ def main():
             except (ProcessLookupError, subprocess.TimeoutExpired):
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
+
+
+def main():
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    accd_bin = os.path.join(os.path.dirname(script_dir), "accd")
+    if not os.access(accd_bin, os.X_OK):
+        fail(f"accd binary not found at {accd_bin}")
+
+    check(accd_bin, 0)
+    # More entries than car slots: the last ones count all the same.
+    check(accd_bin, len(FILLERS))
     print("PASS: a listed driver gets in past maxCarSlots, not past the pit boxes")
 
 

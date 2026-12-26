@@ -149,6 +149,37 @@ utf16le:
 	return out;
 }
 
+/*
+ * Note the drivers of an entry for server_listed(), also those of the
+ * entries past ACC_MAX_CARS, which have no car slot of their own.
+ */
+static void
+list_drivers(struct Server *s, const struct json_node *e)
+{
+	const struct json_node *drivers = json_obj_get(e, "drivers");
+	size_t i, n = json_arr_len(drivers);
+
+	for (i = 0; i < n && i < ACC_MAX_DRIVERS_PER_CAR; i++) {
+		const struct json_node *d = json_arr_at(drivers, i);
+		struct ListedDriver *ld;
+		const char *id = json_obj_get_str(d, "playerID");
+
+		if (id == NULL || id[0] == '\0')
+			continue;
+		if (s->nlisted >= ACC_MAX_LISTED) {
+			log_warn("entrylist: more than %d drivers, %s is not "
+			    "listed", ACC_MAX_LISTED, id);
+			return;
+		}
+		ld = &s->listed[s->nlisted++];
+		utf8_copy(ld->steam_id, sizeof(ld->steam_id), id);
+		ld->override_info =
+		    json_obj_get_int(e, "overrideDriverInfo", 0) > 0;
+		ld->driver_category =
+		    (uint8_t)json_obj_get_int(d, "driverCategory", 0);
+	}
+}
+
 int
 entrylist_load(struct Server *s, const char *cfg_dir)
 {
@@ -190,6 +221,8 @@ entrylist_load(struct Server *s, const char *cfg_dir)
 
 	entries = json_obj_get(root, "entries");
 	n = json_arr_len(entries);
+	for (i = 0; i < n; i++)
+		list_drivers(s, json_arr_at(entries, i));
 	if (n > ACC_MAX_CARS)
 		n = ACC_MAX_CARS;
 
@@ -319,17 +352,6 @@ entrylist_load(struct Server *s, const char *cfg_dir)
 			    json_obj_get_str(dnode, "playerID"));
 			d->driver_category = (uint8_t)json_obj_get_int(
 			    dnode, "driverCategory", 0);
-			if (d->steam_id[0] != '\0' &&
-			    s->nlisted < ACC_MAX_LISTED) {
-				struct ListedDriver *ld =
-				    &s->listed[s->nlisted++];
-
-				utf8_copy(ld->steam_id, sizeof(ld->steam_id),
-				    d->steam_id);
-				ld->override_info = json_obj_get_int(e,
-				    "overrideDriverInfo", 0) > 0;
-				ld->driver_category = d->driver_category;
-			}
 			d->nationality = (uint16_t)json_obj_get_int(
 			    dnode, "nationality", 0);
 		}
