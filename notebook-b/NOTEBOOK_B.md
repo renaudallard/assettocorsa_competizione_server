@@ -2107,7 +2107,7 @@ kson_str  password
 ```
 u8   0xcb
 [10-byte preamble — see §11.4]
-u8   session_type      (P=0, Q=4, R=10)
+u8   session_index     (place in the weekend's session list)
 u8   internal_phase    (1..7 — internal 7-level model from §5.7, NOT the SDK SessionPhase enum)
 u32  time_remaining_s
 ```
