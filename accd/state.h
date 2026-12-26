@@ -100,6 +100,13 @@ mono_ms(void)
 #define ACC_DEFAULT_AMBIENT_C	22
 #define ACC_MAX_NAME_LEN	64
 #define RELAY_OFF_SLOTS		5	/* seconds, relay_clock.c */
+/*
+ * The server name the lobby list and the welcome show. Community
+ * names run well past 64 bytes (a tag, the car class, a website), and
+ * the exe keeps all of one: the LAN reply caps a string at 254 code
+ * points, which in UTF-8 is at most 1016 bytes.
+ */
+#define ACC_MAX_SERVER_NAME_LEN	1024
 #define ACC_TRACK_NAME_LEN	48
 #define ACC_MAX_SESSIONS	16
 #define ACC_MAX_PENALTIES	32
@@ -967,7 +974,7 @@ struct Server {
 	uint8_t		log_bandwidth;
 	uint8_t		log_qos;
 	uint8_t		latency_mode;
-	char		server_name[ACC_MAX_NAME_LEN];
+	char		server_name[ACC_MAX_SERVER_NAME_LEN];
 	char		password[64];
 	char		admin_password[64];
 	char		spectator_password[64];

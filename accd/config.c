@@ -107,8 +107,9 @@ read_file(const char *path, size_t *outlen)
  * (ff fe).  We accept that encoding for compatibility with the
  * stock tooling, but we also accept plain UTF-8 (with or without a
  * BOM) so the files can be edited by hand in any ordinary text
- * editor on Linux / OpenBSD.  Detection is by BOM sniffing; in the
- * absence of a UTF-16 LE BOM the bytes are returned verbatim.
+ * editor on Linux / OpenBSD.  Detection is by BOM sniffing, and a
+ * NUL second byte marks UTF-16 LE without a BOM; anything else is
+ * returned verbatim.
  */
 static char *
 decode_cfg_bytes(const char *in, size_t inlen)
@@ -127,6 +128,15 @@ decode_cfg_bytes(const char *in, size_t inlen)
 		inlen -= 3;
 	}
 
+	/*
+	 * UTF-16 LE without a BOM, as accServer.exe itself writes its
+	 * results and as tools that copy its format write the configs:
+	 * a JSON document starts with an ASCII character, so a NUL as
+	 * its second byte gives it away.
+	 */
+	if (inlen >= 2 && in[0] != 0 && in[1] == 0)
+		goto utf16le;
+
 	/* No UTF-16 LE BOM? Treat as UTF-8 / ASCII and return a copy. */
 	if (inlen < 2 ||
 	    (unsigned char)in[0] != 0xff ||
@@ -144,6 +154,7 @@ decode_cfg_bytes(const char *in, size_t inlen)
 	in += 2;
 	inlen -= 2;
 
+utf16le:
 	cd = iconv_open("UTF-8", "UTF-16LE");
 	if (cd == (iconv_t)-1)
 		return NULL;

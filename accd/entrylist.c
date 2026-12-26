@@ -28,7 +28,8 @@
  *
  * Accepts either UTF-16 LE (the format accServer.exe writes) or
  * plain UTF-8 (so the file can be edited by hand).  Detection is
- * by BOM sniffing; see decode_cfg_bytes in config.c for the same
+ * by BOM sniffing, or a NUL second byte for UTF-16 LE without a
+ * BOM; see decode_cfg_bytes in config.c for the same
  * logic used for configuration.json / settings.json / event.json.
  */
 
@@ -104,6 +105,14 @@ decode_cfg_bytes(const char *in, size_t inlen)
 		inlen -= 3;
 	}
 
+	/*
+	 * UTF-16 LE without a BOM, as tools that copy accServer.exe's
+	 * format write it: a JSON document starts with an ASCII
+	 * character, so a NUL as its second byte gives it away.
+	 */
+	if (inlen >= 2 && in[0] != 0 && in[1] == 0)
+		goto utf16le;
+
 	/* No UTF-16 LE BOM: return as UTF-8 verbatim. */
 	if (inlen < 2 ||
 	    (unsigned char)in[0] != 0xff ||
@@ -119,6 +128,7 @@ decode_cfg_bytes(const char *in, size_t inlen)
 
 	in += 2;
 	inlen -= 2;
+utf16le:
 	cd = iconv_open("UTF-8", "UTF-16LE");
 	if (cd == (iconv_t)-1)
 		return NULL;
